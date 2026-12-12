@@ -100,7 +100,9 @@ async def _cached(
     )
 
 
-async def get_subjects(db: AsyncSession, owner: str) -> list[str]:
+async def get_subjects(
+    db: AsyncSession, owner: str, *, session: bool = False
+) -> list[str]:
     kinds = TEACHER_KINDS if is_teacher(owner) else GROUP_KINDS
     row = await db.scalar(select(OwnerSubjects).where(OwnerSubjects.owner == owner))
     expired = datetime.now(UTC) - SUBJECTS_TTL
@@ -114,6 +116,8 @@ async def get_subjects(db: AsyncSession, owner: str) -> list[str]:
         await db.commit()
     else:
         subjects = row.subjects
+    if session:
+        return sorted(subjects[ScheduleKind.SESSION])
     return sorted({name for kind in kinds for name in subjects[kind]})
 
 

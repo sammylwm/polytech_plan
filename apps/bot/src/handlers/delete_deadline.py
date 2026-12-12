@@ -36,6 +36,8 @@ class DeleteAction(CallbackData, prefix="del"):
 
 def task_blocks(task: DeadlineRead, *, full: bool) -> list[InputRichBlockUnion]:
     details = [f"📅 {task.date:%d.%m.%Y}"]
+    if task.session:
+        details.append("Сессия")
     if task.group:
         details.append(f"Группа {task.group}")
     if task.attachments:

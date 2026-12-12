@@ -85,10 +85,29 @@ async def command_deadline(ms: Message, state: FSMContext) -> None:
 
     Отправь задание, например «Сдать лабораторную по физике до пятницы». Преподавателю нужно указать одну группу. Можно приложить до пяти фото или документов. Проверь данные и подтверди сохранение.
     """
+    await start_deadline(ms, state, session=False)
+
+
+@router.message(Command("session_add"), StateFilter(None, AddDeadline))
+async def command_session_add(ms: Message, state: FSMContext) -> None:
+    """Добавить дедлайн на сессию
+
+    Укажи предмет сессии и задание. Можно приложить до пяти фото или документов. Без даты используется ближайшее занятие сессии по предмету.
+    """
+    await start_deadline(ms, state, session=True)
+
+
+async def start_deadline(ms: Message, state: FSMContext, *, session: bool) -> None:
     await state.clear()
     await state.set_state(AddDeadline.collecting)
+    await state.update_data(session=session)
+    intro = (
+        "Отправь задание на сессию, например «Физика, подготовить ответы на билеты». Без даты возьму ближайшее занятие сессии по предмету."
+        if session
+        else "Отправь задание, например «Сдать лабораторную по физике до пятницы»."
+    )
     await ms.answer(
-        "Отправь задание, например «Сдать лабораторную по физике до пятницы».\n"
+        f"{intro}\n"
         "Преподавателям нужно указать одну группу, например «221-361, физика, сдать лабораторную до пятницы».\n"
         f"Можно добавить до {MAX_FILES} фото или документов, в том числе альбомом. "
         "Напиши задание в подписи или отдельным сообщением после файлов.\n"
@@ -112,7 +131,12 @@ def render_preview(draft: DeadlineCreate, token: str) -> InputRichMessage:
         title = f"Группа {draft.group} · {title}"
     return InputRichMessage(
         blocks=[
-            InputRichBlockSectionHeading(text="Сохранить дедлайн?", size=1),
+            InputRichBlockSectionHeading(
+                text="Сохранить дедлайн на сессию?"
+                if draft.session
+                else "Сохранить дедлайн?",
+                size=1,
+            ),
             InputRichBlockParagraph(text=title),
             InputRichBlockParagraph(text=draft.homework),
             InputRichBlockParagraph(text=f"Вложений: {len(draft.attachments)}"),
@@ -172,7 +196,8 @@ async def receive_deadline(
         return
     try:
         parsed = await deadline_api.parse_deadline(
-            DeadlineParse(text=text), ms.from_user.id
+            DeadlineParse(text=text, session=data.get("session", False)),
+            ms.from_user.id,
         )
         draft = DeadlineCreate(
             **parsed.model_dump(), attachments=list(attachments.values())
@@ -224,4 +249,6 @@ async def confirm_deadline(
     draft = DeadlineCreate.model_validate(data["draft"])
     await deadline_api.create_deadline(draft, cb.from_user.id)
     await state.clear()
-    await cb.message.answer("Дедлайн сохранён.")
+    await cb.message.answer(
+        "Дедлайн на сессию сохранён." if draft.session else "Дедлайн сохранён."
+    )

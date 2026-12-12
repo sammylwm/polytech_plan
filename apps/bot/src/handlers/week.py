@@ -250,6 +250,72 @@ async def command_day(ms: Message, command: CommandObject, schedule_api: Schedul
     )
 
 
+async def schedule_date(ms: Message, command: CommandObject) -> date | None:
+    if not command.args:
+        return datetime.now(ZoneInfo("Europe/Moscow")).date()
+    raw = command.args.strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+        try:
+            return date.fromisoformat(raw)
+        except ValueError:
+            pass
+    await ms.answer(f"Используй /{command.command} или /{command.command} ГГГГ-ММ-ДД.")
+    return None
+
+
+@router.message(Command("session"), StateFilter(None))
+async def command_session(
+    ms: Message,
+    command: CommandObject,
+    schedule_api: ScheduleApi,
+    user_api: UserApi,
+) -> None:
+    """Расписание сессии
+
+    Показывает зачёты, консультации и экзамены группы на 90 дней с сегодняшнего дня или с указанной даты, например /session 2027-01-01.
+    """
+    if ms.from_user is None:
+        return
+    start = await schedule_date(ms, command)
+    if start is None:
+        return
+    try:
+        end = start + timedelta(days=89)
+    except OverflowError:
+        await ms.answer("Укажи более раннюю дату начала сессии.")
+        return
+    owner = ms.from_user.id
+    user = await user_api.get_user(owner)
+    if user.group.isdecimal():
+        await ms.answer("Расписание сессии доступно только для студенческих групп.")
+        return
+    schedule = await schedule_api.get_schedule(
+        ScheduleRequest(start=start, end=end, session=True), tg_uid=owner
+    )
+    by_date: dict[date, list[Lesson]] = {}
+    for lesson in schedule.lessons:
+        if lesson.date_lesson is not None:
+            by_date.setdefault(lesson.date_lesson, []).append(lesson)
+    blocks = [
+        InputRichBlockSectionHeading(text=f"🎓 Сессия · {user.group}", size=1),
+        InputRichBlockParagraph(text=f"{start:%d.%m.%Y} - {end:%d.%m.%Y}"),
+    ]
+    if not by_date:
+        blocks.append(
+            InputRichBlockParagraph(text="На эти даты в расписании сессии нет записей.")
+        )
+    for day, lessons in sorted(by_date.items()):
+        lessons.sort(key=lambda lesson: lesson.pair_time.start)
+        subjects = ", ".join(dict.fromkeys(lesson.subject for lesson in lessons))
+        blocks.append(
+            InputRichBlockDetails(
+                summary=f"{WEEKDAYS[day.weekday()].capitalize()}, {day:%d.%m} · {subjects}",
+                blocks=lesson_blocks(lessons),
+            )
+        )
+    await ms.answer_rich(InputRichMessage(blocks=blocks))
+
+
 @router.message(Command("week"), StateFilter(None))
 async def command_week(
     ms: Message,
@@ -263,21 +329,9 @@ async def command_week(
     """
     if ms.from_user is None:
         return
-    day = datetime.now(ZoneInfo("Europe/Moscow")).date()
-    if command.args:
-        raw = command.args.strip()
-        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw) is None:
-            await ms.answer(
-                "Используй /week или /week ГГГГ-ММ-ДД для недели с указанной датой."
-            )
-            return
-        try:
-            day = date.fromisoformat(raw)
-        except ValueError:
-            await ms.answer(
-                "Используй /week или /week ГГГГ-ММ-ДД для недели с указанной датой."
-            )
-            return
+    day = await schedule_date(ms, command)
+    if day is None:
+        return
     user = await user_api.get_user(ms.from_user.id)
     days = week_dates(day)
     by_date = await get_week_schedule(schedule_api, ms.from_user.id, days)

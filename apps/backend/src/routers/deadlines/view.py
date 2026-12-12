@@ -45,6 +45,7 @@ async def deadline_list(
         filters.start,
         filters.end,
         deletable_only=filters.deletable_only,
+        session=filters.session,
     )
 
 
@@ -70,7 +71,7 @@ async def deadline_parse(
     db: SessionDep,
     user: UserDep,
 ) -> DeadlineParsed:
-    return await crud.parse_deadline(db, user.group, body.text)
+    return await crud.parse_deadline(db, user.group, body.text, session=body.session)
 
 
 @router.post(

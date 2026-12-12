@@ -53,6 +53,42 @@ class TeacherDeadlines(unittest.IsolatedAsyncioTestCase):
             )
         )
 
+    async def test_session(self) -> None:
+        self.user.group = "221-361"
+        response = await self.client.post(
+            "parse/", json={"text": "Физика, отчёт", "session": True}
+        )
+        self.assertTrue(response.json()["session"])
+        self.subjects.assert_awaited_once_with(self.db, "221-361", session=True)
+        self.assertTrue(self.schedule.await_args.kwargs["session"])
+        self.db.add.side_effect = lambda row: setattr(row, "id", 1)
+        saved = await self.client.post("", json=response.json())
+        self.assertEqual(saved.status_code, 201)
+        self.assertTrue(saved.json()["session"])
+        self.assertTrue(self.db.add.call_args.args[0].session)
+        self.db.scalars.return_value = []
+        day = date.fromisoformat(TASK["date"])
+        for flag in (True, False):
+            result = await self.client.get(
+                "", params={"session": flag, "start": TASK["date"], "end": TASK["date"]}
+            )
+            self.assertEqual(result.status_code, 200)
+            predicate = self.db.scalars.await_args.args[0].whereclause
+            expected = and_(
+                Deadline.group == "221-361",
+                Deadline.session.is_(flag),
+                Deadline.date.between(day, day),
+            )
+            self.assertTrue(predicate.compare(expected))
+
+    async def test_teacher_session_subject(self) -> None:
+        self.subjects.side_effect = [["Физика"], ["Алгебра"]]
+        response = await self.client.post(
+            "", json={**TASK, "session": True, "group": "221-361"}
+        )
+        self.assertEqual(response.json()["name"], "SUBJECT_NOT_FOUND")
+        self.db.add.assert_not_called()
+
     async def test_teacher(self) -> None:
         response = await self.client.post(
             "parse/", json={"text": "Физика, 221-3610, сдать отчёт"}

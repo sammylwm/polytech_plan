@@ -38,7 +38,21 @@ WEEKDAYS = (
 )
 
 
-async def parse_deadline(db: AsyncSession, group: str, text: str) -> DeadlineParsed:
+async def _subjects(
+    db: AsyncSession, group: str, target: str | None, session: bool
+) -> list[str]:
+    if not session:
+        return await get_subjects(db, group)
+    subjects = await get_subjects(db, target or group, session=True)
+    if target:
+        allowed = set(await get_subjects(db, group))
+        subjects = [name for name in subjects if name in allowed]
+    return subjects
+
+
+async def parse_deadline(
+    db: AsyncSession, group: str, text: str, *, session: bool = False
+) -> DeadlineParsed:
     today = datetime.now(TIMEZONE).date()
     target = None
     if is_teacher(group):
@@ -48,10 +62,10 @@ async def parse_deadline(db: AsyncSession, group: str, text: str) -> DeadlinePar
         target = groups.pop()
         text = GROUP_IN_TEXT.sub(" ", text).strip()
     subject_error = SUBJECT_NOT_FOUND if target else SUBJECT_REQUIRED
-    subjects = await get_subjects(db, group)
+    subjects = await _subjects(db, group, target, session)
     if not subjects:
         raise subject_error
-    nearest = await _nearest_lessons(db, target or group, today)
+    nearest = await _nearest_lessons(db, target or group, today, session=session)
     payload = {
         "today": f"{today.isoformat()} {WEEKDAYS[today.weekday()]}",
         "subjects": [
@@ -77,6 +91,7 @@ async def parse_deadline(db: AsyncSession, group: str, text: str) -> DeadlinePar
         date=parsed.date,
         homework=homework,
         group=target,
+        session=session,
     )
 
 
@@ -86,10 +101,12 @@ async def create_deadline(
     teacher_id = group if is_teacher(group) else None
     if teacher_id and not body.group:
         raise DEADLINE_GROUP_REQUIRED
-    if body.subject not in await get_subjects(db, group):
+    target = body.group if teacher_id else None
+    if body.subject not in await _subjects(db, group, target, body.session):
         raise SUBJECT_NOT_FOUND
     deadline = Deadline(
-        group=body.group if teacher_id and body.group else group,
+        group=target or group,
+        session=body.session,
         teacher_id=teacher_id,
         date=body.date,
         subject=body.subject,
@@ -117,12 +134,14 @@ async def list_deadlines(
     end: date,
     *,
     deletable_only: bool = False,
+    session: bool | None = None,
 ) -> list[DeadlineRead]:
     visible = _deadline_scope(group, deletable_only=deletable_only)
+    query = select(Deadline).where(visible, Deadline.date.between(start, end))
+    if session is not None:
+        query = query.where(Deadline.session.is_(session))
     rows = await db.scalars(
-        select(Deadline)
-        .where(visible, Deadline.date.between(start, end))
-        .order_by(Deadline.date, Deadline.subject, Deadline.id)
+        query.order_by(Deadline.date, Deadline.subject, Deadline.id)
     )
     return [_read(deadline) for deadline in rows]
 
@@ -130,6 +149,7 @@ async def list_deadlines(
 def _read(deadline: Deadline) -> DeadlineRead:
     return DeadlineRead(
         id=deadline.id,
+        session=deadline.session,
         group=deadline.group if deadline.teacher_id else None,
         subject=deadline.subject,
         date=deadline.date,
@@ -149,9 +169,15 @@ async def delete_deadline(db: AsyncSession, deadline_id: int, group: str) -> Non
     await db.commit()
 
 
-async def _nearest_lessons(db: AsyncSession, group: str, today: date) -> dict[str, str]:
+async def _nearest_lessons(
+    db: AsyncSession, group: str, today: date, *, session: bool = False
+) -> dict[str, str]:
     schedule = await get_schedule(
-        db, group, today + timedelta(days=1), today + LOOKAHEAD
+        db,
+        group,
+        today + timedelta(days=1),
+        today + (timedelta(days=90) if session else LOOKAHEAD),
+        session=session,
     )
     nearest: dict[str, str] = {}
     for lesson in sorted(schedule.lessons, key=lambda item: item.date_lesson or today):

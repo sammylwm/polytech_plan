@@ -65,6 +65,8 @@ def render_deadlines(
     for task in tasks:
         day = task.date.strftime("%d.%m.%Y")
         group, label = (task.subject, day) if by_subject else (day, task.subject)
+        if task.session:
+            label += " · Сессия"
         if task.group:
             label = f"{label} · {task.group}"
         line = f"{label} - {task.homework}"
@@ -138,6 +140,19 @@ async def all_deadlines(ms: Message, deadline_api: DeadlineApi) -> None:
     period = DeadlineRequest(start=date.min, end=date.max)
     tasks = await deadline_api.get_deadlines(period, ms.from_user.id)
     await send_deadlines(ms, tasks, "Все дедлайны", by_subject=True)
+
+
+@router.message(Command("session_deadlines"))
+async def session_deadlines(ms: Message, deadline_api: DeadlineApi) -> None:
+    """Дедлайны сессии по предметам
+
+    Показывает все задания, добавленные через /session_add, по предметам и датам.
+    """
+    if ms.from_user is None:
+        return
+    period = DeadlineRequest(start=date.min, end=date.max, session=True)
+    tasks = await deadline_api.get_deadlines(period, ms.from_user.id)
+    await send_deadlines(ms, tasks, "Дедлайны сессии", by_subject=True)
 
 
 def deadlines_keyboard(owner: int, start: date, end: date) -> InlineKeyboardMarkup:

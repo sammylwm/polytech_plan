@@ -96,6 +96,8 @@ class DeadlineTests(unittest.IsolatedAsyncioTestCase):
                 )
             if body["text"] == "221-361 физика":
                 return httpx.Response(200, json={**DRAFT, "group": "221-361"})
+            if body.get("session"):
+                return httpx.Response(200, json={**DRAFT, "session": True})
             return httpx.Response(200, json=DRAFT)
         return httpx.Response(201, json={"id": 1, **body})
 
@@ -145,6 +147,47 @@ class DeadlineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             self.telegram.call_args.args[0].text, "Добавление дедлайна отменено."
         )
+
+    async def test_session_add(self) -> None:
+        await self.send(text="/session_add")
+        await self.send(document=FILE)
+        await self.send(text="физика")
+        self.assertEqual(
+            self.requests,
+            [("/api/deadlines/parse/", {"text": "физика", "session": True})],
+        )
+        yes, _ = self.buttons()
+        await self.send(yes)
+        self.assertEqual(
+            self.requests[-1],
+            (
+                "/api/deadlines/",
+                {**DRAFT, "session": True, "attachments": ["document:doc"]},
+            ),
+        )
+
+    async def test_session_deadlines(self) -> None:
+        self.results = [
+            {"id": 1, **DRAFT, "session": True},
+            {"id": 2, **DRAFT, "session": True, "subject": "Алгебра"},
+            {"id": 3, **DRAFT, "session": True, "date": "2026-12-01"},
+        ]
+        await self.send(text="/session_deadlines")
+        self.assertEqual(
+            self.requests,
+            [
+                {
+                    "tg_uid": "42",
+                    "session": "true",
+                    "start": "0001-01-01",
+                    "end": "9999-12-31",
+                }
+            ],
+        )
+        blocks = self.telegram.call_args.args[0].rich_message.blocks
+        self.assertEqual([blocks[i].text for i in (1, 3)], ["Алгебра", "Физика"])
+        self.assertTrue(blocks[4].text.startswith("01.12.2026"))
+        self.assertTrue(blocks[5].text.startswith("18.12.2026"))
 
     async def test_confirmation(self):
         await self.send(text="/deadline")

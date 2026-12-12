@@ -10,6 +10,7 @@ class DeadlineRequest(BaseModel):
     start: datetime.date = Field(default_factory=lambda: datetime.date.today())
     end: datetime.date = Field(default_factory=lambda: datetime.date.today())
 
+    session: bool | None = None
     deletable_only: bool = Field(default=False, exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
@@ -20,10 +21,12 @@ class DeadlineRequest(BaseModel):
 
 
 class DeadlineParse(BaseModel):
+    session: bool = Field(default=False, exclude_if=lambda value: not value)
     text: str = Field(min_length=1, max_length=2000)
 
 
 class DeadlineParsed(BaseModel):
+    session: bool = Field(default=False, exclude_if=lambda value: not value)
     subject: str
     date: datetime.date
     homework: str
