@@ -112,7 +112,10 @@ async def send_deadlines(
 
 @router.message(Command("get_deadlines"))
 async def get_deadlines(ms: Message, deadline_api: DeadlineApi) -> None:
-    """Дедлайны на текущую неделю"""
+    """Дедлайны на текущую неделю
+
+    Показывает задания по дням с понедельника по воскресенье текущей недели, включая уже прошедшие дни.
+    """
     if ms.from_user is None:
         return
     today = datetime.now(ZoneInfo("Europe/Moscow")).date()
@@ -126,7 +129,10 @@ async def get_deadlines(ms: Message, deadline_api: DeadlineApi) -> None:
 
 @router.message(Command("all_deadlines"))
 async def all_deadlines(ms: Message, deadline_api: DeadlineApi) -> None:
-    """Все дедлайны по предметам"""
+    """Все дедлайны по предметам
+
+    Показывает прошедшие и будущие задания по предметам. Внутри каждого предмета задания отсортированы по дате.
+    """
     if ms.from_user is None:
         return
     period = DeadlineRequest(start=date.min, end=date.max)

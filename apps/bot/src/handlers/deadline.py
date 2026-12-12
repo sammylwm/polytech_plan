@@ -81,7 +81,10 @@ router.callback_query.outer_middleware(middleware)
 
 @router.message(Command("deadline"), StateFilter(None, AddDeadline))
 async def command_deadline(ms: Message, state: FSMContext) -> None:
-    """Добавить дедлайн"""
+    """Добавить дедлайн
+
+    Отправь задание, например «Сдать лабораторную по физике до пятницы». Преподавателю нужно указать одну группу. Можно приложить до пяти фото или документов. Проверь данные и подтверди сохранение.
+    """
     await state.clear()
     await state.set_state(AddDeadline.collecting)
     await ms.answer(
@@ -95,7 +98,10 @@ async def command_deadline(ms: Message, state: FSMContext) -> None:
 
 @router.message(StateFilter(AddDeadline), Command("cancel"))
 async def cancel_deadline(ms: Message, state: FSMContext) -> None:
-    """Отменить ввод"""
+    """Отменить ввод
+
+    При добавлении дедлайна отменяет создание задания.
+    """
     await state.clear()
     await ms.answer("Добавление дедлайна отменено.")
 

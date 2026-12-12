@@ -128,6 +128,24 @@ class DeadlineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(blocks[2].text, DRAFT["homework"])
         return [b.callback_data for b in blocks[-1].buttons]
 
+    async def test_help_during_deadline_input(self) -> None:
+        await self.send(text="/deadline")
+        await self.send(text="/help")
+        help_text = self.telegram.call_args.args[0].rich_message.markdown
+        menu = {c.command: c.description for c in collect_commands(self.dp)}
+        self.assertIn("help", menu)
+        self.assertEqual(menu["week"], "Расписание на неделю")
+        for command in menu:
+            self.assertIn(f"/{command}", help_text)
+        self.assertIn("/week 2026-12-16", help_text)
+        self.assertEqual(help_text.count("/cancel"), 1)
+        self.assertIn("ввод нового времени", help_text)
+        self.assertIn("создание задания", help_text)
+        await self.send(text="/cancel")
+        self.assertEqual(
+            self.telegram.call_args.args[0].text, "Добавление дедлайна отменено."
+        )
+
     async def test_confirmation(self):
         await self.send(text="/deadline")
         self.assertIn(

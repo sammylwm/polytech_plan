@@ -33,7 +33,10 @@ def delete_keyboard() -> InlineKeyboardMarkup:
 
 @router.message(Command("login"))
 async def login(ms: Message, user_api: UserApi, auth_api: AuthApi):
-    """вход в свой аккаунт"""
+    """Войти в личный кабинет
+
+    Нажми «Войти в ЛК» и введи логин и пароль на открывшейся странице. Не отправляй их в чат.
+    """
     try:
         await user_api.get_user(ms.from_user.id)
 

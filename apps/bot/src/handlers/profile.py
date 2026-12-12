@@ -27,7 +27,10 @@ class Profile(StatesGroup):
 
 @router.message(Command("profile"))
 async def profile(ms: Message, user_api: UserApi):
-    """Мой профиль"""
+    """Мой профиль
+
+    Показывает имя и группу. Здесь можно включить или отключить напоминания и задать время по Москве, например 09:30.
+    """
     user = await user_api.get_user(ms.from_user.id)
     await ms.answer_rich(render_profile(user))
 
@@ -102,7 +105,11 @@ async def profile_action(cb: CallbackQuery, state: FSMContext, user_api: UserApi
 
 
 @router.message(Profile.waiting_for_time, Command("cancel"))
-async def cancel_time_change(ms: Message, state: FSMContext):
+async def cancel_time_change(ms: Message, state: FSMContext) -> None:
+    """Отменить ввод
+
+    При настройке напоминаний отменяет ввод нового времени.
+    """
     await state.clear()
     await ms.answer("Изменение времени отменено. Настройки: /profile")
 

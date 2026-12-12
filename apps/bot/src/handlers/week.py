@@ -235,7 +235,10 @@ async def day_message(
 
 @router.message(Command("day", "nextday"))
 async def command_day(ms: Message, command: CommandObject, schedule_api: ScheduleApi):
-    """Расписание на день"""
+    """Расписание на день
+
+    Первая команда показывает занятия на сегодня, вторая - на завтра. Нажми «Показать дедлайны», чтобы увидеть задания на этот день.
+    """
     if ms.from_user is None:
         return
     day = datetime.now(ZoneInfo("Europe/Moscow")).date()
@@ -254,7 +257,10 @@ async def command_week(
     schedule_api: ScheduleApi,
     user_api: UserApi,
 ):
-    """Расписание на неделю"""
+    """Расписание на неделю
+
+    Показывает занятия с понедельника по субботу текущей недели. Для другой недели укажи дату в формате ГГГГ-ММ-ДД, например /week 2026-12-16.
+    """
     if ms.from_user is None:
         return
     day = datetime.now(ZoneInfo("Europe/Moscow")).date()

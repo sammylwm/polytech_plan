@@ -1,40 +1,33 @@
-from aiogram import Router
+from aiogram import Dispatcher, Router
 from aiogram.filters import Command
 from aiogram.types import InputRichMessage, Message
+
+from commands import render_help
 
 router = Router()
 
 START_MESSAGE = """# 🎓 Твой учебный помощник
 
-Все важное для учёбы - в одном чате.
+Здесь можно смотреть расписание, добавлять задания и настраивать напоминания.
 
-/login - войти в личный кабинет через защищённую страницу.
-/profile - твоя группа и настройка напоминаний.
-/exit - выйти из личного кабинета.
-
-## ⏳ Дедлайны
-Добавляй сроки сдачи работ, чтобы помнить, **что и когда нужно сдать**.
-
-## 🗓 Расписание
-Получай расписание занятий и планируй свой учебный день.
-
-/day - расписание на день.
-/week - расписание на неделю.
-/semester - полное расписание текущего семестра по дням недели с периодами занятий.
-
-Команда /reminder - расписание на сегодня с кнопкой дедлайнов на сегодня и завтра.
-Команда /get_deadlines - только дедлайны на текущую неделю, с понедельника по воскресенье.
-Команда /next_deadlines - все предстоящие дедлайны начиная с сегодня.
-Команда /all_deadlines - все прошедшие и будущие дедлайны, сгруппированные по предметам.
-Время и статус уведомлений можно изменить кнопками в /profile.
-
-/deadline - добавить ДЗ с подтверждением.
-/delete_deadline - выбрать и удалить ДЗ своей группы.
-
+Для входа в личный кабинет отправь /login.
+Все команды и примеры - в /help.
 """
 
 
 @router.message(Command("start"))
-async def start(ms: Message):
-    """start бота"""
+async def start(ms: Message) -> None:
+    """Начать работу с ботом
+
+    Показывает приветствие и подсказывает, как войти в личный кабинет.
+    """
     await ms.answer_rich(InputRichMessage(markdown=START_MESSAGE))
+
+
+@router.message(Command("help"))
+async def show_help(ms: Message, dispatcher: Dispatcher) -> None:
+    """Справка по командам
+
+    Показывает все команды бота с описаниями и примерами.
+    """
+    await ms.answer_rich(InputRichMessage(markdown=render_help(dispatcher)))

@@ -140,7 +140,10 @@ async def available(api: DeadlineApi, owner: int) -> list[DeadlineRead]:
 
 @router.message(Command("delete_deadline"))
 async def delete_deadline(ms: Message, deadline_api: DeadlineApi) -> None:
-    """Выбрать и удалить дедлайн"""
+    """Выбрать и удалить дедлайн
+
+    Выбери задание, нажми «Удалить» и подтверди удаление для всех. Студенты могут удалять задания студентов своей группы, преподаватели - только свои.
+    """
     if ms.from_user is None:
         return
     owner = ms.from_user.id
