@@ -45,7 +45,7 @@ jobs:
           export IMAGE_PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "IMAGE_PREFIX=$IMAGE_PREFIX" >> "$GITHUB_ENV"
           docker compose config --quiet
-          docker compose build api bot
+          docker compose build --provenance=false api bot
 
       - name: Check API imports and migration graph
         run: |
