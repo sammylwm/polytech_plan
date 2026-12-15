@@ -348,7 +348,7 @@ curl -X PATCH 'http://127.0.0.1:8000/api/user/?tg_uid=123456' \
 
 ## Админка
 
-SQLAdmin работает в отдельном сервисе `admin`. Nginx на хосте принимает HTTPS и передаёт запросы по HTTP на `127.0.0.1:8443`. Сертификаты остаются в Nginx. На порту API маршрут `/admin` отключён даже в режиме отладки.
+SQLAdmin работает в отдельном сервисе `admin`. Nginx на хосте принимает HTTPS и передаёт запросы по HTTP на `127.0.0.1:8003`. Сертификаты остаются в Nginx. На порту API маршрут `/admin` отключён даже в режиме отладки.
 
 1. В `apps/backend/src/settings/envs/.env` задайте `APP__CORE__ADMIN__USERNAME` и `APP__CORE__ADMIN__PASSWORD`. Если любое поле пустое, панель не запустится. Для генерации пароля можно использовать `openssl rand -hex 32`.
 2. Из корня выполните `docker compose --profile admin up -d --build`. Если API уже обновлён и работает, отдельно запустить или обновить панель можно командой `docker compose up -d --build --no-deps admin`. Текущий CI/CD обновляет только API и бота.
@@ -360,7 +360,7 @@ location = /admin {
 }
 
 location ^~ /admin/ {
-    proxy_pass http://127.0.0.1:8443;
+    proxy_pass http://127.0.0.1:8003;
     proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-Forwarded-For $remote_addr;
