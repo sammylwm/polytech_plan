@@ -1,14 +1,14 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Query, status
-from shared.deadline import (
+from shared.lib import build_responses
+from shared.schemas.deadline import (
     DeadlineCreate,
     DeadlineParse,
     DeadlineParsed,
     DeadlineRead,
     DeadlineRequest,
 )
-from shared.lib import build_responses
 from shared.status import (
     AI_NOT_CONFIGURED,
     AI_UNAVAILABLE,

@@ -9,6 +9,7 @@ COPY pyproject.toml uv.lock ./
 COPY packages/shared/pyproject.toml packages/shared/
 COPY apps/backend/pyproject.toml apps/backend/
 COPY apps/bot/pyproject.toml apps/bot/
+COPY apps/mcp/pyproject.toml apps/mcp/
 COPY packages/shared packages/shared
 
 RUN --mount=type=cache,target=/root/.cache/uv \

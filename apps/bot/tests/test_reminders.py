@@ -9,10 +9,9 @@ from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter
 from aiogram.methods import SendRichMessage
 from redis.asyncio import Redis
 from redis.exceptions import ConnectionError
-from shared.schedule import ScheduleRequest, ScheduleResponse
+from shared.api import ApiError, ScheduleApi
+from shared.schemas.schedule import ScheduleRequest, ScheduleResponse
 
-from core import ScheduleApi
-from core.api import ApiError
 from reminders import consume_reminders, send_reminder
 
 

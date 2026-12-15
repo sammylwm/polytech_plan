@@ -1,6 +1,10 @@
 from asyncpg.exceptions import UniqueViolationError
-from shared.status import MCP_TOKEN_ALREADY_EXISTS, MCP_TOKEN_NOT_FOUND
-from sqlalchemy import delete, func, update
+from shared.status import (
+    MCP_TOKEN_ALREADY_EXISTS,
+    MCP_TOKEN_INVALID,
+    MCP_TOKEN_NOT_FOUND,
+)
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -51,3 +55,14 @@ async def delete_token(user: User, session: AsyncSession) -> None:
     if token_id is None:
         raise MCP_TOKEN_NOT_FOUND.fresh()
     await session.commit()
+
+
+async def verify_token(token: str, session: AsyncSession) -> int:
+    tg_uid = await session.scalar(
+        select(User.tg_uid)
+        .join(McpToken, McpToken.user_id == User.id)
+        .where(McpToken.token_hash == token_hash(token))
+    )
+    if tg_uid is None:
+        raise MCP_TOKEN_INVALID.fresh()
+    return tg_uid

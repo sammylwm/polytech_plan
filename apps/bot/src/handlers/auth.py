@@ -6,10 +6,7 @@ from aiogram.types import (
     InputRichMessage,
     Message,
 )
-
-from core.api import AppApiError
-from core.auth import AuthApi
-from core.user import UserApi
+from shared.api import AppApiError, AuthApi, UserApi
 
 from .web_login import start_web_login
 

@@ -2,8 +2,8 @@ from collections.abc import Sequence
 
 from fastapi import APIRouter, status
 from shared.lib import build_responses
+from shared.schemas.user import UserRemindersRequest, UserRequest, UserResponse
 from shared.status import USER_ALREADY_EXISTS, USER_NOT_FOUND
-from shared.user import UserRemindersRequest, UserRequest, UserResponse
 
 from core.models.user import User
 from lib.deps import SessionDep, UserDep

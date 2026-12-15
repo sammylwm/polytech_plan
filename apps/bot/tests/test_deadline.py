@@ -9,10 +9,9 @@ from aiogram import Bot, Dispatcher
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.methods import SendRichMessage
 from aiogram.types import Update
+from shared.api import ApiClient, AppApiError
 
 from commands import collect_commands
-from core import ApiClient
-from core.api import AppApiError
 from error import on_error
 from handlers import router
 from midleware import ApiMiddleware
@@ -304,7 +303,7 @@ class DeadlineTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_missing_profile(self):
-        with patch("core.DeadlineApi.get_deadlines") as fetch:
+        with patch("shared.api.DeadlineApi.get_deadlines") as fetch:
             fetch.side_effect = AppApiError(404, "Нет профиля", "USER_NOT_FOUND")
             await self.send(text="/get_deadlines")
         self.telegram.assert_awaited_once()

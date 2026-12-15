@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 from shared.lib import build_responses
-from shared.schedule import ScheduleRequest, ScheduleResponse
+from shared.schemas.schedule import ScheduleRequest, ScheduleResponse
 from shared.status import (
     END_AFTER_START,
     GROUP_NOT_FOUND,

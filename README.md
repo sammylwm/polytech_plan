@@ -5,8 +5,9 @@ Telegram-бот для студентов Московского Политех�
 | Каталог | Назначение |
 |---|---|
 | [apps/backend](apps/backend/README.md) | FastAPI, работа с личным кабинетом и расписанием, PostgreSQL, миграции Alembic и планировщик |
-| [apps/bot](apps/bot/README.md) | Telegram-бот на aiogram и HTTP-клиент API |
-| [packages/shared](packages/shared/src/shared) | Общие модели Pydantic и ошибки API |
+| [apps/bot](apps/bot/README.md) | Telegram-бот на aiogram |
+| [apps/mcp](apps/mcp/README.md) | MCP-сервер для ИИ-клиентов, Streamable HTTP и Bearer-токены |
+| [packages/shared](packages/shared/src/shared) | HTTP-клиент, модели Pydantic и ошибки API |
 
 ## Настройка
 
@@ -36,14 +37,14 @@ cp -n apps/bot/src/settings/{template.env,.env}
 ```bash
 docker compose up -d --build
 docker compose ps
-docker compose logs -f api bot
+docker compose logs -f api bot mcp
 ```
 
-Compose запускает PostgreSQL 17, Redis 7.4, API и бота. Контейнер API применяет миграции перед запуском Uvicorn. Бот обращается к API по адресу `http://api:8000`. На хосте откройте [Swagger UI](http://127.0.0.1:8000/docs) или [ReDoc](http://127.0.0.1:8000/redoc). Для остановки выполните `docker compose down`.
+Compose запускает PostgreSQL 17, Redis 7.4, API, бота и MCP. Контейнер API применяет миграции перед запуском Uvicorn. Бот и MCP обращаются к API по адресу `http://api:8000`. На хосте откройте [Swagger UI](http://127.0.0.1:8000/docs) или [ReDoc](http://127.0.0.1:8000/redoc). Для остановки выполните `docker compose down`.
 
 ## Деплой через GitHub Actions
 
-При push в `main` или ручном запуске CI/CD на `main` GitHub Actions собирает и проверяет образы API и бота, затем публикует их в GHCR. Для pull request выполняются только сборка и проверки. В [compose.ghcr.yaml](compose.ghcr.yaml) к имени репозитория добавляются суффиксы `-api` и `-bot`. Тег содержит SHA коммита, ID запуска и номер попытки.
+При push в `main` или ручном запуске CI/CD на `main` GitHub Actions собирает и проверяет образы API, бота и MCP, затем публикует их в GHCR. Для pull request выполняются только сборка и проверки. В [compose.ghcr.yaml](compose.ghcr.yaml) к имени репозитория добавляются суффиксы `-api`, `-bot` и `-mcp`. Тег содержит SHA коммита, ID запуска и номер попытки.
 
 Для первого деплоя проверьте следующие условия.
 
@@ -51,9 +52,9 @@ Compose запускает PostgreSQL 17, Redis 7.4, API и бота. Конте
 - В окружении GitHub `envs` заданы переменные `DEPLOY_HOST`, `DEPLOY_PATH`, при необходимости `DEPLOY_USER` и `DEPLOY_PORT`, а также секреты `DEPLOY_SSH_KEY` и `DEPLOY_KNOWN_HOSTS`.
 - На сервере Linux amd64 установлены Docker и Compose v2, доступен ghcr.io. В каталоге `DEPLOY_PATH` подготовлены оба файла `.env` и чистая ветка `main` с доступом к origin.
 
-Сервер получает временный токен с правом чтения пакетов по SSH, выполняет `docker compose pull api bot` и запускает сервисы с `--no-build`. Временный каталог авторизации Docker удаляется при выходе. Для повторного деплоя запустите CI/CD на `main` через Actions.
+Сервер получает временный токен с правом чтения пакетов по SSH, выполняет `docker compose pull api bot mcp` и запускает сервисы с `--no-build`. Временный каталог авторизации Docker удаляется при выходе. Для повторного деплоя запустите CI/CD на `main` через Actions.
 
-После успешного `docker compose up --wait` сервер записывает тег в локальную настройку Git `polytech.lastSuccessfulTag`. Первый запуск только запоминает версию. Со второго успешного деплоя с новым тегом сервер сохраняет текущую и предыдущую успешную версии API и бота. Очистка пропускает теги, используемые контейнерами, и теги вне формата CI. Она затрагивает только локальные образы этих двух сервисов. Пакеты в GHCR и тома Docker сохраняются.
+После успешного `docker compose up --wait` сервер записывает тег в локальную настройку Git `polytech.lastSuccessfulTag`. Первый запуск только запоминает версию. Со второго успешного деплоя с новым тегом сервер сохраняет текущую и предыдущую успешную версии API, бота и MCP. Очистка пропускает теги, используемые контейнерами, и теги вне формата CI. Она затрагивает только локальные образы этих трёх сервисов. Пакеты в GHCR и тома Docker сохраняются.
 
 ## Локальная разработка
 

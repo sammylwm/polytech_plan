@@ -7,8 +7,8 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qsl
 
 import httpx
-from shared.auth import LoginCreate, LoginLink, LoginStatus, LoginSubmit
 from shared.lib import AppHTTPException
+from shared.schemas.auth import LoginCreate, LoginLink, LoginStatus, LoginSubmit
 from shared.status import (
     INIT_DATA_INVALID,
     LK_UNAVAILABLE,
@@ -81,7 +81,7 @@ async def login_status(db: AsyncSession, token: str) -> LoginStatus:
         await db.delete(session)
         await db.commit()
         return LoginStatus(status="expired")
-    result = LoginStatus(status=session.status, fio=session.fio, group=session.group)
+    result = LoginStatus.model_validate(session, from_attributes=True)
     if session.status != "pending":
         await db.delete(session)
         await db.commit()

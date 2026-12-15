@@ -34,18 +34,18 @@ jobs:
         shell: bash
         run: |
           uv lock --check
-          sources=(apps/backend/src apps/bot/src apps/bot/tests packages/shared/src)
+          sources=(apps/backend/src apps/bot/src apps/bot/tests apps/mcp/src apps/mcp/tests packages/shared/src)
           uvx ruff@0.17.6 check "${sources[@]}"
           uvx ruff@0.17.6 format --check "${sources[@]}"
 
-      - name: Validate Compose and build both services
+      - name: Validate Compose and build services
         run: |
           cp apps/backend/src/settings/envs/{template.env,.env}
           cp apps/bot/src/settings/{template.env,.env}
           export IMAGE_PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "IMAGE_PREFIX=$IMAGE_PREFIX" >> "$GITHUB_ENV"
           docker compose config --quiet
-          docker compose build --provenance=false api bot
+          docker compose build --provenance=false api bot mcp
 
       - name: Check API imports and migration graph
         run: |
@@ -60,13 +60,19 @@ jobs:
             -v "$GITHUB_WORKSPACE/apps/bot/tests:/tests:ro" \
             --entrypoint python bot -m unittest discover -s /tests -v
 
+      - name: Run MCP tests
+        run: |
+          docker compose run --rm --no-deps -T \
+            -v "$GITHUB_WORKSPACE/apps/mcp/tests:/tests:ro" \
+            --entrypoint python mcp -m unittest discover -s /tests -v
+
       - name: Publish tested images to GHCR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GHCR_TOKEN: ${{ github.token }}
         run: |
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker compose push api bot
+          docker compose push api bot mcp
 
   deploy:
     permissions:
@@ -89,7 +95,7 @@ jobs:
       DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
       DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
     steps:
-      - name: Update API and bot on the server
+      - name: Update API, bot and MCP on the server
         shell: bash
         run: |
           : "${DEPLOY_HOST:?Set DEPLOY_HOST in repository variables}"
@@ -143,8 +149,8 @@ jobs:
           DOCKER_CONFIG=$(mktemp -d)
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
           echo "$registry_token" | docker login ghcr.io -u "$3" --password-stdin
-          docker compose pull api bot
-          docker compose up -d --no-build --wait --wait-timeout 120 api bot
+          docker compose pull api bot mcp
+          docker compose up -d --no-build --wait --wait-timeout 120 api bot mcp
 
           previous=$(git config --local --default '' --get polytech.lastSuccessfulTag)
           if [[ $previous == "$IMAGE_TAG" ]]; then
@@ -157,7 +163,7 @@ jobs:
           fi
 
           used_images=$(docker container ls -a --format '{{.Image}}')
-          for service in api bot; do
+          for service in api bot mcp; do
             repository="$IMAGE_PREFIX-$service"
             tags=$(docker image ls "$repository" --format '{{.Tag}}')
             while IFS= read -r tag; do

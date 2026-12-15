@@ -4,9 +4,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 from aiogram.filters import CommandObject
-from shared.schedule import Lesson, ScheduleRequest, ScheduleResponse
+from shared.api import ScheduleApi, UserApi
+from shared.schemas.schedule import Lesson, ScheduleRequest, ScheduleResponse
 
-from core import ScheduleApi, UserApi
 from handlers.week import command_session
 
 

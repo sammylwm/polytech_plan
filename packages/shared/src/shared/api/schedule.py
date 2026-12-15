@@ -1,4 +1,4 @@
-from shared.schedule import ScheduleRequest, ScheduleResponse
+from shared.schemas.schedule import ScheduleRequest, ScheduleResponse
 
 from .api import BaseApi
 

@@ -1,6 +1,6 @@
-from shared.user import UserRemindersRequest, UserRequest, UserResponse
+from shared.schemas.user import UserRemindersRequest, UserRequest, UserResponse
 
-from core.api import BaseApi
+from .api import BaseApi
 
 
 class UserApi(BaseApi):

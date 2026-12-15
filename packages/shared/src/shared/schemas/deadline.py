@@ -2,8 +2,8 @@ import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .lib import STUDENT_GROUP
-from .status import END_AFTER_START
+from shared.lib import STUDENT_GROUP
+from shared.status import END_AFTER_START
 
 
 class DeadlineRequest(BaseModel):

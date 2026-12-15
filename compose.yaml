@@ -48,6 +48,24 @@ services:
       api:
         condition: service_started
 
+  mcp:
+    build:
+      context: .
+      dockerfile: apps/mcp/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: ./apps/mcp/src/settings/.env
+        required: false
+    environment:
+      APP__APP__HOST: 0.0.0.0
+      APP__APP__PORT: "8001"
+      APP__CORE__API__PATH: http://api:8000
+    ports:
+      - "127.0.0.1:8001:8001"
+    depends_on:
+      api:
+        condition: service_started
+
   bot:
     build:
       context: .

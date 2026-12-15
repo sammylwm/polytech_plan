@@ -2,6 +2,13 @@ from http import HTTPStatus
 
 from .lib import AppHTTPException
 
+MCP_TOKEN_INVALID = AppHTTPException(
+    status_code=HTTPStatus.UNAUTHORIZED,
+    detail="Недействительный MCP-токен",
+    name="MCP_TOKEN_INVALID",
+    headers={"WWW-Authenticate": "Bearer"},
+)
+
 MCP_TOKEN_ALREADY_EXISTS = AppHTTPException(
     status_code=HTTPStatus.CONFLICT,
     detail="У пользователя уже есть MCP-токен",
@@ -181,6 +188,7 @@ ALL_ERRORS: tuple[AppHTTPException, ...] = (
     SCHEDULE_NOT_READY,
     UPSTREAM_UNAVAILABLE,
     INVALID_SCHEDULE,
+    MCP_TOKEN_INVALID,
     MCP_TOKEN_ALREADY_EXISTS,
     MCP_TOKEN_NOT_FOUND,
     USER_ALREADY_EXISTS,

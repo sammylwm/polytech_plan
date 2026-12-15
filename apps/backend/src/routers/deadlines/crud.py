@@ -4,8 +4,13 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
-from shared.deadline import AIDeadline, DeadlineCreate, DeadlineParsed, DeadlineRead
 from shared.lib import STUDENT_GROUP
+from shared.schemas.deadline import (
+    AIDeadline,
+    DeadlineCreate,
+    DeadlineParsed,
+    DeadlineRead,
+)
 from shared.status import (
     DATE_OR_TASK_REQUIRED,
     DEADLINE_GROUP_REQUIRED,

@@ -4,7 +4,7 @@ from typing import Any
 
 from bs4 import BeautifulSoup
 from pydantic import ValidationError
-from shared.schedule import Lesson, PairTime
+from shared.schemas.schedule import Lesson, PairTime
 from shared.status import END_AFTER_START, INVALID_SCHEDULE
 
 PAIR_TIMES: dict[int, dict[int, tuple[str, str]]] = {

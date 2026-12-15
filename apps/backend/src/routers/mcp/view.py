@@ -1,9 +1,13 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Response, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from shared.lib import build_responses
-from shared.mcp import McpTokenResponse
+from shared.schemas.mcp import McpIdentity, McpTokenResponse
 from shared.status import (
     BOT_FORBIDDEN,
     MCP_TOKEN_ALREADY_EXISTS,
+    MCP_TOKEN_INVALID,
     MCP_TOKEN_NOT_FOUND,
     USER_NOT_FOUND,
 )
@@ -12,11 +16,26 @@ from lib.deps import SessionDep, UserDep, require_bot
 
 from . import crud
 
-router = APIRouter(tags=["mcp"], dependencies=[Depends(require_bot)])
+router = APIRouter(tags=["mcp"])
+
+
+@router.post("/verify/", responses=build_responses(MCP_TOKEN_INVALID))
+async def verify_mcp(
+    session: SessionDep,
+    response: Response,
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
+    ],
+) -> McpIdentity:
+    if credentials is None:
+        raise MCP_TOKEN_INVALID.fresh()
+    response.headers["Cache-Control"] = "no-store"
+    return McpIdentity(tg_uid=await crud.verify_token(credentials.credentials, session))
 
 
 @router.post(
     "/",
+    dependencies=[Depends(require_bot)],
     status_code=status.HTTP_201_CREATED,
     responses=build_responses(BOT_FORBIDDEN, USER_NOT_FOUND, MCP_TOKEN_ALREADY_EXISTS),
 )
@@ -29,6 +48,7 @@ async def create_mcp(
 
 @router.patch(
     "/",
+    dependencies=[Depends(require_bot)],
     responses=build_responses(BOT_FORBIDDEN, USER_NOT_FOUND, MCP_TOKEN_NOT_FOUND),
 )
 async def update_mcp(
@@ -40,6 +60,7 @@ async def update_mcp(
 
 @router.delete(
     "/",
+    dependencies=[Depends(require_bot)],
     status_code=status.HTTP_204_NO_CONTENT,
     responses=build_responses(BOT_FORBIDDEN, USER_NOT_FOUND, MCP_TOKEN_NOT_FOUND),
 )

@@ -1,5 +1,6 @@
 from pydantic import TypeAdapter
-from shared.deadline import (
+
+from shared.schemas.deadline import (
     DeadlineCreate,
     DeadlineParse,
     DeadlineParsed,
@@ -7,7 +8,7 @@ from shared.deadline import (
     DeadlineRequest,
 )
 
-from core.api import BaseApi
+from .api import BaseApi
 
 
 class DeadlineApi(BaseApi):

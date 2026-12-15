@@ -20,10 +20,8 @@ from aiogram.types import (
     TelegramObject,
 )
 from pydantic import ValidationError
-from shared.deadline import DeadlineCreate, DeadlineParse
-
-from core import DeadlineApi
-from core.api import AppApiError
+from shared.api import AppApiError, DeadlineApi
+from shared.schemas.deadline import DeadlineCreate, DeadlineParse
 
 router = Router()
 MAX_FILES = 5

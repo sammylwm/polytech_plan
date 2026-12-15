@@ -114,3 +114,27 @@ class McpTests(IsolatedAsyncioTestCase):
                 self.assertEqual(response.status_code, 404)
                 self.assertEqual(response.json()["name"], "MCP_TOKEN_NOT_FOUND")
                 self.db.commit.assert_not_awaited()
+
+    async def test_verify(self) -> None:
+        self.client.headers.clear()
+        self.db.scalar.return_value = 123
+        response = await self.client.post(
+            "/api/mcp/verify/?tg_uid=42", headers={"Authorization": "Bearer example"}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"tg_uid": 123})
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(
+            list(self.db.scalar.await_args.args[0].compile().params.values()),
+            [token_hash("example")],
+        )
+
+    async def test_invalid_token(self) -> None:
+        self.db.scalar.return_value = None
+        for header in ("", "Basic example", "Bearer revoked"):
+            response = await self.client.post(
+                "/api/mcp/verify/", headers={"Authorization": header}
+            )
+            self.assertEqual(response.status_code, 401)
+            self.assertEqual(response.headers["www-authenticate"], "Bearer")
+        self.db.scalar.assert_awaited_once()

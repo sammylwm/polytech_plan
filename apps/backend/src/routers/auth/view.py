@@ -1,7 +1,8 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from shared.auth import (
+from shared.lib import build_responses
+from shared.schemas.auth import (
     AuthInLk,
     AuthResponse,
     LoginCreate,
@@ -9,7 +10,6 @@ from shared.auth import (
     LoginStatus,
     LoginSubmit,
 )
-from shared.lib import build_responses
 from shared.status import (
     BOT_FORBIDDEN,
     FIO_NOT_FOUND,

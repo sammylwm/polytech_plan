@@ -212,6 +212,10 @@ docker compose -f compose.dev.yaml up -d --build
 
 | Метод и путь | Действие |
 |---|---|
+| `POST /api/mcp/verify/` | Проверить заголовок Authorization с Bearer-токеном и получить tg_uid владельца. При неверном токене возвращается 401 |
+| `POST /api/mcp/?tg_uid=123456` | Выдать MCP-токен. Требуется X-Bot-Secret |
+| `PATCH /api/mcp/?tg_uid=123456` | Заменить MCP-токен. Требуется X-Bot-Secret |
+| `DELETE /api/mcp/?tg_uid=123456` | Отозвать MCP-токен. Требуется X-Bot-Secret |
 | `POST /api/user/` | Создать профиль по полям `tg_uid`, `group` и `fio` |
 | `GET /api/user/get/?tg_uid=123456` | Получить профиль |
 | `GET /api/user/all/` | Получить все профили |

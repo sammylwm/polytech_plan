@@ -1,0 +1,27 @@
+[project]
+name = "polytech-mcp"
+version = "0.1.0"
+description = "Polytech Plan MCP server"
+readme = "README.md"
+authors = [
+    { name = "sammy", email = "lednevdosa@gmail.com" }
+]
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "mcp>=1.12,<2",
+    "uvicorn",
+    "starlette",
+    "httpx",
+    "pydantic",
+    "pydantic-settings",
+    "shared",
+]
+
+[tool.uv.sources]
+shared = { workspace = true }
+
+[tool.ruff]
+src = ["src"]
+
+[tool.ruff.lint]
+extend-select = ["I"]

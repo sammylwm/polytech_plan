@@ -3,7 +3,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 
 from shared.lib import AppHTTPException
-from shared.schedule import Lesson, ScheduleResponse
+from shared.schemas.schedule import Lesson, ScheduleResponse
 from shared.status import GROUP_NOT_FOUND, SCHEDULE_NOT_READY
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert

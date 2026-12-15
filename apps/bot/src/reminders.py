@@ -8,10 +8,9 @@ from aiogram import Bot
 from aiogram.exceptions import AiogramError, TelegramRetryAfter
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
+from shared.api import ApiError, ScheduleApi
 from shared.lib import AppHTTPException
 
-from core import ScheduleApi
-from core.api import ApiError
 from handlers.get_deadlines import deadlines_keyboard
 from handlers.week import day_message
 

@@ -1,12 +1,12 @@
 from collections.abc import Sequence
 
+from shared.schemas.user import UserRemindersRequest
 from shared.status import USER_ALREADY_EXISTS
-from shared.user import UserRemindersRequest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.models.user import User
+from core.models import McpToken, User
 
 
 async def patch_reminders(
@@ -46,6 +46,7 @@ async def create_user(
         raise USER_ALREADY_EXISTS
 
 
-async def delete_user(db: AsyncSession, user: User):
+async def delete_user(db: AsyncSession, user: User) -> None:
+    await db.execute(delete(McpToken).where(McpToken.user_id == user.id))
     await db.delete(user)
     await db.commit()

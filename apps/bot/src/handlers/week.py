@@ -19,9 +19,8 @@ from aiogram.types import (
     RichMessageButton,
     RichTextBold,
 )
-from shared.schedule import Lesson, ScheduleRequest, ScheduleResponse
-
-from core import ScheduleApi, UserApi
+from shared.api import ScheduleApi, UserApi
+from shared.schemas.schedule import Lesson, ScheduleRequest, ScheduleResponse
 
 from .get_deadlines import deadlines_keyboard
 

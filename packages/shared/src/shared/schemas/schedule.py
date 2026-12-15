@@ -2,7 +2,7 @@ from datetime import date, time
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_validator
 
-from .status import END_AFTER_START, LESSON_REQUIRES_DATE
+from shared.status import END_AFTER_START, LESSON_REQUIRES_DATE
 
 
 class ScheduleRequest(BaseModel):

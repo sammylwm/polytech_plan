@@ -6,10 +6,9 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums.parse_mode import ParseMode
 from aiogram.types import ErrorEvent
 from redis.asyncio import Redis
+from shared.api import ApiClient, ScheduleApi
 
 from commands import collect_commands
-from core import ScheduleApi
-from core.api import ApiClient
 from error import on_error
 from handlers import router
 from midleware import ApiMiddleware

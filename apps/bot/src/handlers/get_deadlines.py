@@ -19,9 +19,8 @@ from aiogram.types import (
     InputRichMessage,
     Message,
 )
-from shared.deadline import DeadlineRead, DeadlineRequest
-
-from core import DeadlineApi
+from shared.api import DeadlineApi
+from shared.schemas.deadline import DeadlineRead, DeadlineRequest
 
 router = Router()
 

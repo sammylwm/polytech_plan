@@ -14,9 +14,8 @@ from aiogram.types import (
     Message,
     RichMessageButton,
 )
-from shared.user import UserRemindersRequest, UserResponse
-
-from core.user import UserApi
+from shared.api import UserApi
+from shared.schemas.user import UserRemindersRequest, UserResponse
 
 router = Router()
 

@@ -2,7 +2,7 @@ from datetime import time
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .lib import GROUP_PATTERN
+from shared.lib import GROUP_PATTERN
 
 
 class UserRemindersRequest(BaseModel):

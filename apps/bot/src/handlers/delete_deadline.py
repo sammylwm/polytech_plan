@@ -18,10 +18,8 @@ from aiogram.types import (
     RichMessageButton,
 )
 from pydantic import Field
-from shared.deadline import DeadlineRead, DeadlineRequest
-
-from core import DeadlineApi
-from core.api import AppApiError
+from shared.api import AppApiError, DeadlineApi
+from shared.schemas.deadline import DeadlineRead, DeadlineRequest
 
 router = Router()
 PAGE_SIZE = 4

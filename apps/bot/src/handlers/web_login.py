@@ -10,9 +10,8 @@ from aiogram.types import (
     Message,
     WebAppInfo,
 )
-from shared.auth import AuthResponse, LoginCreate, LoginLink, LoginStatus
-
-from core import AuthApi
+from shared.api import AuthApi
+from shared.schemas.auth import AuthResponse, LoginCreate, LoginLink, LoginStatus
 
 pending: dict[int, asyncio.Task] = {}
 
