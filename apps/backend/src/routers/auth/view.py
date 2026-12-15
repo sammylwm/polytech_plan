@@ -1,7 +1,6 @@
-import hmac
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends
 from shared.auth import (
     AuthInLk,
     AuthResponse,
@@ -24,20 +23,12 @@ from shared.status import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.models import db_helper
-from settings.config import settings
+from lib.deps import require_bot
 
 from . import crud, sessions
 
 router = APIRouter(tags=["Auth"])
 Db = Annotated[AsyncSession, Depends(db_helper.session_getter)]
-
-
-def require_bot(x_bot_secret: Annotated[str, Header()] = "") -> None:
-    expected = settings.core.auth.bot_secret.get_secret_value()
-    if not expected or not hmac.compare_digest(
-        expected.encode(), x_bot_secret.encode()
-    ):
-        raise BOT_FORBIDDEN
 
 
 @router.post(

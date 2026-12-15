@@ -19,15 +19,12 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.models import LoginSession, User
+from lib.token import token_hash
 from settings.config import settings
 
 from .crud import check_login_with_passord_crud
 
 auth = settings.core.auth
-
-
-def token_hash(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def init_data_user(init_data: str) -> int:
