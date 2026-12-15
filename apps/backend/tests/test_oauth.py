@@ -224,3 +224,170 @@ class OAuthTests(IsolatedAsyncioTestCase):
         proof, identifier = await self.begin()
         self.assertEqual((await self.decision(identifier, False)).status_code, 200)
         self.assertEqual((await self.decision(identifier)).status_code, 400)
+
+    async def register(self, method: str = "none") -> dict[str, str]:
+        result = await self.client.post(
+            "/oauth/register",
+            json={
+                "redirect_uris": [config.redirect_uri],
+                "grant_types": ["authorization_code", "refresh_token"],
+                "response_types": ["code"],
+                "token_endpoint_auth_method": method,
+                "client_name": "ChatGPT",
+            },
+        )
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual(result.headers["cache-control"], "no-store")
+        self.assertNotIn(SECRET, result.text)
+        return result.json()
+
+    async def test_dynamic_public_client(self) -> None:
+        metadata = (
+            await self.client.get("/.well-known/oauth-authorization-server")
+        ).json()
+        self.assertEqual(metadata["registration_endpoint"], ISSUER + "/oauth/register")
+        self.assertIn("none", metadata["token_endpoint_auth_methods_supported"])
+        first = await self.register()
+        second = await self.register()
+        self.assertNotIn("client_secret", first)
+        self.assertNotEqual(first["client_id"], second["client_id"])
+        self.params["client_id"] = first["client_id"]
+        form = await self.approved()
+        for other in (second["client_id"], "unknown"):
+            result = await self.client.post(
+                "/oauth/token", data={**form, "client_id": other}
+            )
+            self.assertIn(result.status_code, [400, 401])
+        self.assertEqual((await self.exchange(form)).status_code, 400)
+        result = await self.client.post(
+            "/oauth/token", data={**form, "client_id": first["client_id"]}
+        )
+        self.assertEqual(result.status_code, 200)
+        refresh = {
+            "grant_type": "refresh_token",
+            "refresh_token": result.json()["refresh_token"],
+        }
+        self.assertEqual(
+            (
+                await self.client.post(
+                    "/oauth/token", data={**refresh, "client_id": second["client_id"]}
+                )
+            ).status_code,
+            400,
+        )
+        refresh["client_id"] = first["client_id"]
+        updated = await self.client.post("/oauth/token", data=refresh)
+        self.assertEqual(updated.status_code, 200)
+        self.assertNotEqual(updated.json()["refresh_token"], refresh["refresh_token"])
+        self.assertEqual(
+            (await self.client.post("/oauth/token", data=refresh)).status_code, 400
+        )
+
+    async def test_dynamic_confidential_clients(self) -> None:
+        for method in ("client_secret_post", "client_secret_basic"):
+            client = await self.register(method)
+            name, secret = client["client_id"], client["client_secret"]
+            self.assertNotIn(secret, str(self.data))
+            self.params["client_id"] = name
+            form = await self.approved()
+            self.assertEqual(
+                (
+                    await self.client.post(
+                        "/oauth/token", data={**form, "client_id": name}
+                    )
+                ).status_code,
+                401,
+            )
+            self.assertEqual(
+                (
+                    await self.client.post(
+                        "/oauth/token", data=form, auth=(name, SECRET)
+                    )
+                ).status_code,
+                401,
+            )
+            post = {**form, "client_id": name, "client_secret": secret}
+            if method == "client_secret_post":
+                self.assertEqual(
+                    (
+                        await self.client.post(
+                            "/oauth/token", data=form, auth=(name, secret)
+                        )
+                    ).status_code,
+                    401,
+                )
+                result = await self.client.post("/oauth/token", data=post)
+            else:
+                self.assertEqual(
+                    (await self.client.post("/oauth/token", data=post)).status_code, 401
+                )
+                result = await self.client.post(
+                    "/oauth/token", data=form, auth=(name, secret)
+                )
+            self.assertEqual(result.status_code, 200)
+
+    async def test_registration_validation(self) -> None:
+        valid = {"redirect_uris": [config.redirect_uri]}
+        for fields in (
+            {"redirect_uris": []},
+            {"redirect_uris": [config.redirect_uri, "https://other.example"]},
+            {"redirect_uris": [config.redirect_uri + "?next=test"]},
+            {"scope": "mcp admin"},
+            {"grant_types": ["password"]},
+            {"response_types": ["token"]},
+            {"token_endpoint_auth_method": "other"},
+        ):
+            result = await self.client.post("/oauth/register", json={**valid, **fields})
+            self.assertEqual(result.status_code, 400)
+            self.assertNotIn("client_id", result.json())
+        self.assertEqual(
+            (
+                await self.client.post(
+                    "/oauth/register", json={**valid, "ignored": "x" * 17000}
+                )
+            ).status_code,
+            400,
+        )
+        result = await self.client.post("/oauth/register", json=valid)
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual(
+            result.json()["token_endpoint_auth_method"], "client_secret_basic"
+        )
+        self.params["client_id"] = result.json()["client_id"]
+        self.assertEqual(
+            (await self.client.get("/oauth/authorize", params=self.params)).json()[
+                "error"
+            ],
+            "invalid_scope",
+        )
+        self.params["scope"] = "mcp"
+        self.params["redirect_uri"] = "https://other.example"
+        self.assertEqual(
+            (await self.client.get("/oauth/authorize", params=self.params)).status_code,
+            400,
+        )
+
+    async def test_public_pkce(self) -> None:
+        self.params["client_id"] = (await self.register())["client_id"]
+        form = await self.approved()
+        form["client_id"] = self.params["client_id"]
+        invalid = await self.client.post(
+            "/oauth/token", data={**form, "code_verifier": "x" * 43}
+        )
+        self.assertEqual(invalid.json()["error"], "invalid_grant")
+        results = await asyncio.gather(
+            *(self.client.post("/oauth/token", data=form) for _ in range(2))
+        )
+        self.assertEqual(sorted(r.status_code for r in results), [200, 400])
+
+    async def test_registration_limit(self) -> None:
+        with patch("routers.oauth.registration.time") as clock:
+            clock.time.return_value = 600
+            for _ in range(60):
+                await self.register()
+            limited = await self.client.post(
+                "/oauth/register", json={"redirect_uris": [config.redirect_uri]}
+            )
+            self.assertEqual(limited.status_code, 429)
+            clock.time.return_value = 660
+            await self.register()

@@ -212,6 +212,7 @@ docker compose -f compose.dev.yaml up -d --build
 
 | Метод и путь | Действие |
 |---|---|
+| `GET /api/mcp/connection/` | Адрес MCP из OAuth issuer и доступность OAuth для инструкции бота. Требуется X-Bot-Secret |
 | `POST /api/mcp/verify/` | Проверить заголовок Authorization с Bearer-токеном и получить tg_uid владельца. При неверном токене возвращается 401 |
 | `POST /api/mcp/?tg_uid=123456` | Выдать MCP-токен. Требуется X-Bot-Secret |
 | `PATCH /api/mcp/?tg_uid=123456` | Заменить MCP-токен. Требуется X-Bot-Secret |

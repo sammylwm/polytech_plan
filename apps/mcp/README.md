@@ -18,7 +18,7 @@ uv run --locked --no-sync python apps/mcp/src/main.py
 ## Подключение
 
 1. Убедись, что бэкенд использует миграции с таблицей mcp_tokens и уникальностью user_id. Для команд управления токенами у бота и API должен совпадать секрет X-Bot-Secret.
-2. В личном чате с ботом выполни /login и /mcp. Храни полученный токен в защищённых настройках клиента. Команда /mcp_rotate заменяет токен, /mcp_revoke отзывает его. При выходе из аккаунта токен удаляется.
+2. В личном чате с ботом выполни `/login`, затем `/mcp`. Выбери «Терминал · Codex CLI» и нажми «Получить токен». Для ChatGPT выбери «ChatGPT» и следуй инструкции без постоянного токена. Храни полученный токен в защищённых настройках клиента. Команда /mcp_rotate заменяет токен, /mcp_revoke отзывает его. При выходе из аккаунта токен удаляется.
 3. При запуске через uv выбери Streamable HTTP, URL `http://127.0.0.1:8001/mcp` и заголовок `Authorization: Bearer <токен>`. Токен не передавай в URL, аргументах инструментов или сообщениях модели. Для подключения ChatGPT см. раздел OAuth ниже.
 4. Для удалённого доступа настрой HTTPS на обратном прокси. Для обычного Bearer-токена проксируй только /mcp с исходными Host, Origin и Authorization, без записи токенов в логи. Не открывай внутренние маршруты API по tg_uid. Добавь свой домен в apps/mcp/src/settings/.env по образцу ниже и пересоздай контейнер. Если клиент отправляет Origin, укажи его точное доверенное значение.
 
@@ -64,7 +64,7 @@ APP__CORE__OAUTH__CLIENT_SECRET=
 APP__CORE__OAUTH__REDIRECT_URI=https://chatgpt.com/connector_platform_oauth_redirect
 ```
 
-Сгенерируй отдельный секрет командой `openssl rand -hex 32`. Сохрани его в CLIENT_SECRET и настройках OAuth-клиента ChatGPT. Минимум 32 символа. Не используй секрет Telegram или токен пользователя. Для первого входа в ЛК должны быть настроены существующие параметры AUTH бэкенда и бота.
+Сгенерируй отдельный секрет командой `openssl rand -hex 32`. Сохрани его в APP__CORE__OAUTH__CLIENT_SECRET на сервере. Для динамической регистрации не передавай этот секрет пользователям и не вводи его в ChatGPT. Существующий секрет можно оставить. Минимум 32 символа. Не используй секрет Telegram или токен пользователя. Для первого входа в ЛК должны быть настроены существующие параметры AUTH бэкенда и бота.
 
 В apps/mcp/src/settings/.env укажи
 
@@ -77,7 +77,7 @@ APP__APP__ALLOWED_ORIGINS=["https://plan.example.org","https://chatgpt.com"]
 В HTTPS-блоке Nginx оставь существующий location = /mcp с проксированием на 127.0.0.1:18002 и добавь публичные маршруты API. В примере backend слушает 127.0.0.1:8000. Не публикуй /api/mcp/ или весь /api/. Не записывай тела запросов и заголовки авторизации в логи.
 
 ```nginx
-location ~ ^/(?:\.well-known/oauth-(?:authorization-server|protected-resource(?:/mcp)?)|oauth/(?:authorize|complete|token))$ {
+location ~ ^/(?:\.well-known/oauth-(?:authorization-server|protected-resource(?:/mcp)?)|oauth/(?:register|authorize|complete|token))$ {
     proxy_pass http://127.0.0.1:8000;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
@@ -86,7 +86,15 @@ location ~ ^/(?:\.well-known/oauth-(?:authorization-server|protected-resource(?:
 }
 ```
 
-Пересоздай API, MCP и бота с новой версией. Проверь конфигурацию Nginx и перезагрузи её. В ChatGPT добавь пользовательский MCP-сервер с адресом `https://plan.example.org/mcp`. Выбери OAuth с заранее зарегистрированным клиентом. Client ID равен `polytech-chatgpt`, Client Secret совпадает с новым секретом бэкенда. Проверь точное совпадение Redirect URI из ChatGPT с настройкой REDIRECT_URI. Для доступа с обновлением токена запрашиваются права `mcp offline_access`. Динамическая регистрация отключена.
+Если OAuth уже работал, обнови backend и добавь register в правило Nginx выше. Для первой установки разверни также MCP и бота. Проверь конфигурацию Nginx и перезагрузи её.
+
+### Динамическая регистрация ChatGPT
+
+1. Проверь, что GET `/.well-known/oauth-authorization-server` возвращает `registration_endpoint` со значением `https://plan.example.org/oauth/register`.
+2. В ChatGPT добавь пользовательский MCP-сервер с адресом `https://plan.example.org/mcp`. Выбери OAuth и динамическую регистрацию (DCR). Оставь Client ID и Client Secret пустыми. Доступность добавления серверов зависит от настроек аккаунта и рабочего пространства.
+3. Проверь, что Redirect URI в ChatGPT точно совпадает с APP__CORE__OAUTH__REDIRECT_URI. Для автоматического обновления токена нужны `mcp offline_access` и grant type `refresh_token`.
+
+ChatGPT вызывает POST `/oauth/register` без авторизации. Сервер принимает только заданный адрес возврата ChatGPT. Поддерживаются none с PKCE, client_secret_basic и client_secret_post. PKCE S256 обязателен во всех режимах. Действует общий лимит 60 регистраций за календарную минуту. Redis хранит регистрацию 180 дней с продлением при аутентификации клиента на /oauth/token. После истечения регистрации или потери Redis потребуется повторно добавить подключение. Статический клиент `polytech-chatgpt` остаётся доступен для существующих подключений.
 
 На странице входа открой Telegram. При отсутствии профиля сначала выполни вход в ЛК. Подтверди подключение и введи код из бота на исходной странице. Не отправляй код в чат. Запрос действует 10 минут, доступно пять попыток. Для отмены вернись на страницу и нажми «Отмена».
 

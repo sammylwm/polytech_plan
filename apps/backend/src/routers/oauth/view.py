@@ -1,19 +1,19 @@
 import base64
 import binascii
-import hmac
 from typing import Annotated
 from urllib.parse import parse_qsl, unquote_plus
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import ValidationError
 from redis.asyncio import Redis
 from shared.schemas.mcp import OAuthDecision, OAuthDecisionResult
 
 from lib.deps import UserDep, require_bot
 
-from . import crud
-from .crud import CLIENT, OFFLINE, SCOPE, OAuthError, config
+from . import crud, registration
 from .page import NO_STORE, page
+from .registration import OFFLINE, SCOPE, OAuthError, config
 
 
 def require_config() -> None:
@@ -59,13 +59,11 @@ async def metadata() -> dict[str, object]:
     return {
         "issuer": config.issuer,
         "authorization_endpoint": config.issuer + "/oauth/authorize",
+        "registration_endpoint": config.issuer + "/oauth/register",
         "token_endpoint": config.issuer + "/oauth/token",
         "response_types_supported": ["code"],
         "grant_types_supported": ["authorization_code", "refresh_token"],
-        "token_endpoint_auth_methods_supported": [
-            "client_secret_basic",
-            "client_secret_post",
-        ],
+        "token_endpoint_auth_methods_supported": registration.AUTH_METHODS,
         "code_challenge_methods_supported": ["S256"],
         "authorization_response_iss_parameter_supported": True,
         "scopes_supported": [SCOPE, OFFLINE],
@@ -80,10 +78,10 @@ async def authorize(request: Request, redis: RedisDep) -> Response:
     return page(await crud.begin(redis, dict(params)))
 
 
-async def read_form(request: Request) -> dict[str, str]:
+async def read_body(request: Request, media_type: str) -> bytearray:
     if (
         request.headers.get("content-type", "").split(";")[0].strip().lower()
-        != "application/x-www-form-urlencoded"
+        != media_type
     ):
         raise OAuthError("invalid_request")
     body = bytearray()
@@ -91,6 +89,23 @@ async def read_form(request: Request) -> dict[str, str]:
         if len(body) + len(chunk) > 16384:
             raise OAuthError("invalid_request")
         body.extend(chunk)
+    return body
+
+
+@router.post("/oauth/register", status_code=201)
+async def register(request: Request, redis: RedisDep) -> Response:
+    body = await read_body(request, "application/json")
+    try:
+        data = registration.Registration.model_validate_json(body)
+    except ValidationError as exc:
+        raise OAuthError("invalid_client_metadata") from exc
+    return JSONResponse(
+        await registration.register(redis, data), status_code=201, headers=NO_STORE
+    )
+
+
+async def read_form(request: Request) -> dict[str, str]:
+    body = await read_body(request, "application/x-www-form-urlencoded")
     try:
         pairs = parse_qsl(
             body.decode(), keep_blank_values=True, max_num_fields=32, errors="strict"
@@ -123,10 +138,11 @@ async def complete(request: Request, redis: RedisDep) -> Response:
     return RedirectResponse(redirect, status_code=303, headers=NO_STORE)
 
 
-def authenticate(request: Request, form: dict[str, str]) -> None:
+async def authenticate(request: Request, form: dict[str, str], redis: Redis) -> str:
     headers = request.headers.getlist("authorization")
     client = form.get("client_id", "")
-    secret = form.get("client_secret", "")
+    secret = form.get("client_secret")
+    method = "client_secret_post" if secret is not None else "none"
     if headers:
         scheme, _, value = headers[0].partition(" ")
         if len(headers) != 1 or scheme.lower() != "basic" or "client_secret" in form:
@@ -139,17 +155,16 @@ def authenticate(request: Request, form: dict[str, str]) -> None:
         if client and client != unquote_plus(name):
             raise OAuthError("invalid_client", 401)
         client, secret = unquote_plus(name), unquote_plus(password)
-    if client != CLIENT or not hmac.compare_digest(
-        secret.encode(), config.client_secret.get_secret_value().encode()
-    ):
-        raise OAuthError("invalid_client", 401)
+        method = "client_secret_basic"
+    await registration.authenticate(redis, client, secret, method)
+    return client
 
 
 @router.post("/oauth/token")
 async def token(request: Request, redis: RedisDep) -> Response:
     form = await read_form(request)
-    authenticate(request, form)
-    return JSONResponse(await crud.exchange(redis, form), headers=NO_STORE)
+    client_id = await authenticate(request, form, redis)
+    return JSONResponse(await crud.exchange(redis, form, client_id), headers=NO_STORE)
 
 
 @internal.post("/decision/")

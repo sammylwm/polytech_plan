@@ -1,6 +1,7 @@
 from pydantic import SecretStr
 
 from shared.schemas.mcp import (
+    McpConnection,
     McpIdentity,
     McpTokenResponse,
     OAuthDecision,
@@ -28,6 +29,11 @@ class McpTokenApi(BaseApi):
     def __init__(self, api: ApiClient, *, bot_secret: SecretStr) -> None:
         super().__init__(api)
         self._headers = {"X-Bot-Secret": bot_secret.get_secret_value()}
+
+    async def connection(self) -> McpConnection:
+        return await self.request(
+            "GET", "/connection/", headers=self._headers, response_model=McpConnection
+        )
 
     async def create(self, tg_uid: int) -> McpTokenResponse:
         return await self.request(

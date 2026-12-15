@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from shared.lib import build_responses
-from shared.schemas.mcp import McpIdentity, McpTokenResponse
+from shared.schemas.mcp import McpConnection, McpIdentity, McpTokenResponse
 from shared.status import (
     BOT_FORBIDDEN,
     MCP_TOKEN_ALREADY_EXISTS,
@@ -18,6 +18,18 @@ from routers.oauth import crud as oauth
 from . import crud
 
 router = APIRouter(tags=["mcp"])
+
+
+@router.get(
+    "/connection/",
+    dependencies=[Depends(require_bot)],
+    responses=build_responses(BOT_FORBIDDEN),
+)
+async def connection() -> McpConnection:
+    return McpConnection(
+        url=oauth.resource() if oauth.config.issuer else None,
+        oauth_enabled=oauth.config.enabled,
+    )
 
 
 @router.post("/verify/", responses=build_responses(MCP_TOKEN_INVALID))

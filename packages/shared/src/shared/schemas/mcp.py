@@ -16,3 +16,8 @@ class OAuthDecision(BaseModel):
 
 class OAuthDecisionResult(BaseModel):
     pin: str | None = Field(default=None, pattern=r"^[0-9]{8}$")
+
+
+class McpConnection(BaseModel):
+    url: str | None = Field(pattern=r"^https://[a-zA-Z0-9.-]+(?::[0-9]+)?/mcp$")
+    oauth_enabled: bool

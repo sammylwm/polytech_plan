@@ -138,3 +138,24 @@ class McpTests(IsolatedAsyncioTestCase):
             self.assertEqual(response.status_code, 401)
             self.assertEqual(response.headers["www-authenticate"], "Bearer")
         self.db.scalar.assert_awaited_once()
+
+    async def test_connection(self) -> None:
+        with patch.multiple(
+            settings.core.oauth,
+            issuer="https://plan.example.org",
+            bot_username="ExampleBot",
+            client_secret=SecretStr("x" * 64),
+        ):
+            response = await self.client.get("/api/mcp/connection/")
+            self.assertEqual(
+                response.json(),
+                {"url": "https://plan.example.org/mcp", "oauth_enabled": True},
+            )
+        with patch.object(settings.core.oauth, "issuer", ""):
+            response = await self.client.get("/api/mcp/connection/")
+            self.assertEqual(response.json(), {"url": None, "oauth_enabled": False})
+        self.client.headers.clear()
+        self.assertEqual(
+            (await self.client.get("/api/mcp/connection/")).status_code, 403
+        )
+        self.db.scalar.assert_not_awaited()

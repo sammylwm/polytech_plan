@@ -13,25 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.models import User
 from lib.token import generate_token, token_hash
-from settings.config import settings
 
-CLIENT = "polytech-chatgpt"
-SCOPE = "mcp"
-OFFLINE = "offline_access"
+from .registration import CLIENT, OFFLINE, SCOPE, OAuthError, config, lookup
+
 LOGIN_TTL = 600
 ACCESS_TTL = 900
 REFRESH_TTL = 30 * 86400
-config = settings.core.oauth
-
-
-class OAuthError(Exception):
-    def __init__(self, error: str, status: int = 400) -> None:
-        self.error = error
-        self.status = status
-        super().__init__(error)
 
 
 class Login(BaseModel):
+    client_id: str = CLIENT
     challenge: str
     state: str
     scope: str
@@ -40,6 +31,7 @@ class Login(BaseModel):
 
 
 class Grant(BaseModel):
+    client_id: str = CLIENT
     user_id: int
     generation: str
     scope: str
@@ -65,11 +57,13 @@ def challenge(verifier: str) -> str:
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
 
 
-def validate_login(params: dict[str, str]) -> Login:
-    if (
-        params.get("client_id") != CLIENT
-        or params.get("redirect_uri") != config.redirect_uri
-    ):
+async def validate_login(redis: Redis, params: dict[str, str]) -> Login:
+    client_id = params.get("client_id", "")
+    try:
+        client = await lookup(redis, client_id)
+    except OAuthError as exc:
+        raise OAuthError("invalid_request") from exc
+    if params.get("redirect_uri") != client.redirect_uri:
         raise OAuthError("invalid_request")
     if params.get("response_type") != "code":
         raise OAuthError("unsupported_response_type")
@@ -81,12 +75,13 @@ def validate_login(params: dict[str, str]) -> Login:
     ):
         raise OAuthError("invalid_request")
     scopes = set(params.get("scope", SCOPE).split())
-    if SCOPE not in scopes or scopes - {SCOPE, OFFLINE}:
+    if SCOPE not in scopes or scopes - set(client.scope.split()):
         raise OAuthError("invalid_scope")
     state = params.get("state", "")
     if not state or len(state) > 2048:
         raise OAuthError("invalid_request")
     return Login(
+        client_id=client_id,
         challenge=pkce,
         state=state,
         scope=" ".join(sorted(scopes)),
@@ -100,7 +95,7 @@ def login_id(proof: str) -> str:
 
 
 async def begin(redis: Redis, params: dict[str, str]) -> str:
-    login = validate_login(params)
+    login = await validate_login(redis, params)
     proof = generate_token()
     await redis.set(
         f"oauth:login:{login_id(proof)}", login.model_dump_json(), ex=LOGIN_TTL
@@ -146,6 +141,7 @@ async def decide(
     approval = Approval(
         pin_hash=hash_pin(identifier, pin),
         grant=Grant(
+            client_id=login.client_id,
             user_id=user_id,
             generation=generation,
             scope=login.scope,
@@ -195,7 +191,7 @@ async def finish(redis: Redis, proof: str, pin: str, cancel: bool) -> str:
         await redis.delete(approval_key, attempts)
         code = generate_token()
         await redis.set(
-            f"oauth:code:{token_hash(code)}",
+            credential_key("code", login.client_id, code),
             Code(login=login, grant=approval.grant).model_dump_json(),
             ex=60,
         )
@@ -210,7 +206,14 @@ async def active(redis: Redis, grant: Grant) -> bool:
     )
 
 
-async def exchange(redis: Redis, form: dict[str, str]) -> dict[str, str | int]:
+def credential_key(kind: str, client_id: str, value: str) -> str:
+    prefix = "" if client_id == CLIENT else client_id + ":"
+    return f"oauth:{kind}:{prefix}{token_hash(value)}"
+
+
+async def exchange(
+    redis: Redis, form: dict[str, str], client_id: str
+) -> dict[str, str | int]:
     kind = form.get("grant_type")
     if (
         form.get("resource", resource() if kind == "refresh_token" else "")
@@ -224,7 +227,8 @@ async def exchange(redis: Redis, form: dict[str, str]) -> dict[str, str | int]:
             or form.get("redirect_uri") != config.redirect_uri
         ):
             raise OAuthError("invalid_grant")
-        raw = await redis.getdel("oauth:code:" + token_hash(form.get("code", "")))
+        key = credential_key("code", client_id, form.get("code", ""))
+        raw = await redis.get(key)
         if not raw:
             raise OAuthError("invalid_grant")
         code = Code.model_validate_json(raw)
@@ -232,10 +236,12 @@ async def exchange(redis: Redis, form: dict[str, str]) -> dict[str, str | int]:
             challenge(verifier), code.login.challenge
         ):
             raise OAuthError("invalid_grant")
+        if await redis.getdel(key) != raw:
+            raise OAuthError("invalid_grant")
         grant = code.grant
     elif kind == "refresh_token":
         raw = await redis.getdel(
-            "oauth:refresh:" + token_hash(form.get("refresh_token", ""))
+            credential_key("refresh", client_id, form.get("refresh_token", ""))
         )
         if not raw:
             raise OAuthError("invalid_grant")
@@ -244,7 +250,7 @@ async def exchange(redis: Redis, form: dict[str, str]) -> dict[str, str | int]:
             raise OAuthError("invalid_scope")
     else:
         raise OAuthError("unsupported_grant_type")
-    if not await active(redis, grant):
+    if grant.client_id != client_id or not await active(redis, grant):
         raise OAuthError("invalid_grant")
     access = "oa1_" + generate_token()
     result: dict[str, str | int] = {
@@ -257,7 +263,9 @@ async def exchange(redis: Redis, form: dict[str, str]) -> dict[str, str | int]:
     await redis.set("oauth:access:" + token_hash(access), data, ex=ACCESS_TTL)
     if OFFLINE in grant.scope.split():
         refresh = generate_token()
-        await redis.set("oauth:refresh:" + token_hash(refresh), data, ex=REFRESH_TTL)
+        await redis.set(
+            credential_key("refresh", client_id, refresh), data, ex=REFRESH_TTL
+        )
         result["refresh_token"] = refresh
     await redis.expire(generation_key(grant.user_id), REFRESH_TTL + LOGIN_TTL)
     return result
