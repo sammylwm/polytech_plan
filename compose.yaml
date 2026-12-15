@@ -40,12 +40,10 @@ services:
       - --host=0.0.0.0
       - --port=8443
       - --workers=1
-      - --ssl-certfile=/tls/fullchain.pem
-      - --ssl-keyfile=/tls/privkey.pem
-    volumes:
-      - ./tls:/tls:ro
+      - --proxy-headers
+      - "--forwarded-allow-ips=*"
     ports:
-      - "8443:8443"
+      - "127.0.0.1:8443:8443"
     depends_on:
       api:
         condition: service_started
