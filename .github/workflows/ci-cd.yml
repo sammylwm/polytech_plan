@@ -145,4 +145,29 @@ jobs:
           echo "$registry_token" | docker login ghcr.io -u "$3" --password-stdin
           docker compose pull api bot
           docker compose up -d --no-build --wait --wait-timeout 120 api bot
+
+          previous=$(git config --local --default '' --get polytech.lastSuccessfulTag)
+          if [[ $previous == "$IMAGE_TAG" ]]; then
+            exit 0
+          fi
+          git config --local polytech.lastSuccessfulTag "$IMAGE_TAG"
+          tag_pattern='^[0-9a-f]{40}-[0-9]+-[0-9]+$'
+          if [[ ! $previous =~ $tag_pattern ]]; then
+            exit 0
+          fi
+
+          used_images=$(docker container ls -a --format '{{.Image}}')
+          for service in api bot; do
+            repository="$IMAGE_PREFIX-$service"
+            tags=$(docker image ls "$repository" --format '{{.Tag}}')
+            while IFS= read -r tag; do
+              [[ $tag =~ $tag_pattern ]] || continue
+              [[ $tag != "$IMAGE_TAG" && $tag != "$previous" ]] || continue
+              image="$repository:$tag"
+              if grep -Fxq -- "$image" <<< "$used_images"; then
+                continue
+              fi
+              docker image rm "$image" || echo "Warning: could not remove $image" >&2
+            done <<< "$tags"
+          done
           REMOTE
