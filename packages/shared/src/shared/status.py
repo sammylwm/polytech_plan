@@ -2,6 +2,18 @@ from http import HTTPStatus
 
 from .lib import AppHTTPException
 
+MCP_TOKEN_ALREADY_EXISTS = AppHTTPException(
+    status_code=HTTPStatus.CONFLICT,
+    detail="У пользователя уже есть MCP-токен",
+    name="MCP_TOKEN_ALREADY_EXISTS",
+)
+
+MCP_TOKEN_NOT_FOUND = AppHTTPException(
+    status_code=HTTPStatus.NOT_FOUND,
+    detail="У пользователя нет MCP-токена",
+    name="MCP_TOKEN_NOT_FOUND",
+)
+
 FIO_NOT_FOUND = AppHTTPException(
     status_code=HTTPStatus.NOT_FOUND,
     detail="Фамилия не найдена",
@@ -169,6 +181,8 @@ ALL_ERRORS: tuple[AppHTTPException, ...] = (
     SCHEDULE_NOT_READY,
     UPSTREAM_UNAVAILABLE,
     INVALID_SCHEDULE,
+    MCP_TOKEN_ALREADY_EXISTS,
+    MCP_TOKEN_NOT_FOUND,
     USER_ALREADY_EXISTS,
     USER_NOT_FOUND,
 )
