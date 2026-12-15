@@ -7,6 +7,8 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from settings.config import settings
+
 
 @dataclass(frozen=True)
 class Access:
@@ -43,7 +45,10 @@ class BearerMiddleware:
                 request.state.access = Access(api, identity.tg_uid)
                 await self.app(scope, receive, send)
                 return
+        challenge = "Bearer"
+        if issuer := settings.app.oauth_issuer:
+            challenge += f' resource_metadata="{issuer}/.well-known/oauth-protected-resource/mcp", scope="mcp offline_access"'
         await Response(
             status_code=401,
-            headers={"WWW-Authenticate": "Bearer", "Cache-Control": "no-store"},
+            headers={"WWW-Authenticate": challenge, "Cache-Control": "no-store"},
         )(scope, receive, send)

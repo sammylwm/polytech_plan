@@ -7,6 +7,9 @@ CURRENT_DIR = Path(__file__).resolve().parent
 
 
 class AppConfig(BaseModel):
+    oauth_issuer: str = Field(
+        default="", pattern=r"^(?:https://[a-zA-Z0-9.-]+(?::[0-9]+)?)?$"
+    )
     host: str = "127.0.0.1"
     port: int = Field(default=8001, ge=1, le=65535)
     allowed_hosts: list[str] = Field(

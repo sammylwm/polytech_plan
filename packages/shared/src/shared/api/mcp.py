@@ -1,6 +1,11 @@
 from pydantic import SecretStr
 
-from shared.schemas.mcp import McpIdentity, McpTokenResponse
+from shared.schemas.mcp import (
+    McpIdentity,
+    McpTokenResponse,
+    OAuthDecision,
+    OAuthDecisionResult,
+)
 
 from .api import ApiClient, BaseApi
 
@@ -44,3 +49,18 @@ class McpTokenApi(BaseApi):
 
     async def revoke(self, tg_uid: int) -> None:
         await self.request("DELETE", "/", tg_uid=tg_uid, headers=self._headers)
+
+    async def decide_oauth(
+        self, tg_uid: int, body: OAuthDecision
+    ) -> OAuthDecisionResult:
+        return await self.request(
+            "POST",
+            "/oauth/decision/",
+            tg_uid=tg_uid,
+            json=body,
+            headers=self._headers,
+            response_model=OAuthDecisionResult,
+        )
+
+    async def revoke_oauth(self, tg_uid: int) -> None:
+        await self.request("DELETE", "/oauth/", tg_uid=tg_uid, headers=self._headers)

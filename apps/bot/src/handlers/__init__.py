@@ -8,6 +8,7 @@ from . import (
     exit,
     get_deadlines,
     mcp,
+    oauth,
     profile,
     week,
 )
@@ -15,6 +16,7 @@ from . import (
 router = Router()
 
 router.include_routers(
+    oauth.router,
     common.router,
     mcp.router,
     week.router,

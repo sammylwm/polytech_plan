@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class McpTokenResponse(BaseModel):
@@ -7,3 +7,12 @@ class McpTokenResponse(BaseModel):
 
 class McpIdentity(BaseModel):
     tg_uid: int
+
+
+class OAuthDecision(BaseModel):
+    identifier: str = Field(pattern=r"^[a-f0-9]{32}$")
+    allow: bool
+
+
+class OAuthDecisionResult(BaseModel):
+    pin: str | None = Field(default=None, pattern=r"^[0-9]{8}$")

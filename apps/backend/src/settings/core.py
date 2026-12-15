@@ -1,4 +1,4 @@
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import URL
 
 
@@ -43,6 +43,26 @@ class AuthConfig(BaseModel):
     init_data_ttl: int = 86400
 
 
+class OAuthConfig(BaseModel):
+    issuer: str = Field(
+        default="", pattern=r"^(?:https://[a-zA-Z0-9.-]+(?::[0-9]+)?)?$"
+    )
+    bot_username: str = Field(default="", pattern=r"^(?:[a-zA-Z0-9_]{5,32})?$")
+    client_secret: SecretStr = SecretStr("")
+    redirect_uri: str = Field(
+        default="https://chatgpt.com/connector_platform_oauth_redirect",
+        pattern=r"^https://chatgpt\.com/(?:connector_platform_oauth_redirect|connector/oauth/[A-Za-z0-9_-]+)$",
+    )
+
+    @property
+    def enabled(self) -> bool:
+        return bool(
+            self.issuer
+            and self.bot_username
+            and len(self.client_secret.get_secret_value()) >= 32
+        )
+
+
 class AdminConfig(BaseModel):
     username: str = ""
     password: SecretStr = SecretStr("")
@@ -54,3 +74,4 @@ class CoreConfig(BaseModel):
     redis: RedisConfig = RedisConfig()
     ai: AIConfig = AIConfig()
     auth: AuthConfig = AuthConfig()
+    oauth: OAuthConfig = OAuthConfig()

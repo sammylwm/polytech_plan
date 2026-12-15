@@ -19,8 +19,8 @@ uv run --locked --no-sync python apps/mcp/src/main.py
 
 1. Убедись, что бэкенд использует миграции с таблицей mcp_tokens и уникальностью user_id. Для команд управления токенами у бота и API должен совпадать секрет X-Bot-Secret.
 2. В личном чате с ботом выполни /login и /mcp. Храни полученный токен в защищённых настройках клиента. Команда /mcp_rotate заменяет токен, /mcp_revoke отзывает его. При выходе из аккаунта токен удаляется.
-3. При запуске через uv выбери Streamable HTTP, URL `http://127.0.0.1:8001/mcp` и заголовок `Authorization: Bearer <токен>`. Токен не передавай в URL, аргументах инструментов или сообщениях модели. OAuth не реализован.
-4. Для удалённого доступа настрой HTTPS на обратном прокси. Проксируй только /mcp с исходными Host, Origin и Authorization, без записи токенов в логи. Не открывай внутренние маршруты API по tg_uid. Добавь свой домен в apps/mcp/src/settings/.env по образцу ниже и пересоздай контейнер. Если клиент отправляет Origin, укажи его точное доверенное значение.
+3. При запуске через uv выбери Streamable HTTP, URL `http://127.0.0.1:8001/mcp` и заголовок `Authorization: Bearer <токен>`. Токен не передавай в URL, аргументах инструментов или сообщениях модели. Для подключения ChatGPT см. раздел OAuth ниже.
+4. Для удалённого доступа настрой HTTPS на обратном прокси. Для обычного Bearer-токена проксируй только /mcp с исходными Host, Origin и Authorization, без записи токенов в логи. Не открывай внутренние маршруты API по tg_uid. Добавь свой домен в apps/mcp/src/settings/.env по образцу ниже и пересоздай контейнер. Если клиент отправляет Origin, укажи его точное доверенное значение.
 
 ```dotenv
 APP__APP__ALLOWED_HOSTS=["mcp.example.org"]
@@ -50,3 +50,44 @@ APP__APP__ALLOWED_ORIGINS=["https://mcp.example.org"]
 ```bash
 PYTHONPATH=apps/mcp/src uv run --locked --no-sync python -m unittest discover -s apps/mcp/tests -v
 ```
+
+## Подключение ChatGPT через OAuth
+
+При пустых настройках OAuth выключен. Для существующих клиентов с токеном /mcp изменений не требуется. Ниже пример для одного домена. Используй свой HTTPS-домен без завершающего слеша и имя Telegram-бота без @.
+
+В apps/backend/src/settings/envs/.env укажи
+
+```dotenv
+APP__CORE__OAUTH__ISSUER=https://plan.example.org
+APP__CORE__OAUTH__BOT_USERNAME=MyPolytechBot
+APP__CORE__OAUTH__CLIENT_SECRET=
+APP__CORE__OAUTH__REDIRECT_URI=https://chatgpt.com/connector_platform_oauth_redirect
+```
+
+Сгенерируй отдельный секрет командой `openssl rand -hex 32`. Сохрани его в CLIENT_SECRET и настройках OAuth-клиента ChatGPT. Минимум 32 символа. Не используй секрет Telegram или токен пользователя. Для первого входа в ЛК должны быть настроены существующие параметры AUTH бэкенда и бота.
+
+В apps/mcp/src/settings/.env укажи
+
+```dotenv
+APP__APP__OAUTH_ISSUER=https://plan.example.org
+APP__APP__ALLOWED_HOSTS=["plan.example.org"]
+APP__APP__ALLOWED_ORIGINS=["https://plan.example.org","https://chatgpt.com"]
+```
+
+В HTTPS-блоке Nginx оставь существующий location = /mcp с проксированием на 127.0.0.1:18002 и добавь публичные маршруты API. В примере backend слушает 127.0.0.1:8000. Не публикуй /api/mcp/ или весь /api/. Не записывай тела запросов и заголовки авторизации в логи.
+
+```nginx
+location ~ ^/(?:\.well-known/oauth-(?:authorization-server|protected-resource(?:/mcp)?)|oauth/(?:authorize|complete|token))$ {
+    proxy_pass http://127.0.0.1:8000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 16k;
+    access_log off;
+}
+```
+
+Пересоздай API, MCP и бота с новой версией. Проверь конфигурацию Nginx и перезагрузи её. В ChatGPT добавь пользовательский MCP-сервер с адресом `https://plan.example.org/mcp`. Выбери OAuth с заранее зарегистрированным клиентом. Client ID равен `polytech-chatgpt`, Client Secret совпадает с новым секретом бэкенда. Проверь точное совпадение Redirect URI из ChatGPT с настройкой REDIRECT_URI. Для доступа с обновлением токена запрашиваются права `mcp offline_access`. Динамическая регистрация отключена.
+
+На странице входа открой Telegram. При отсутствии профиля сначала выполни вход в ЛК. Подтверди подключение и введи код из бота на исходной странице. Не отправляй код в чат. Запрос действует 10 минут, доступно пять попыток. Для отмены вернись на страницу и нажми «Отмена».
+
+Одноразовый код OAuth действует 60 секунд, access token 15 минут. При наличии offline_access новый refresh token действует 30 дней и заменяет предыдущий. Redis хранит состояние авторизации и хеши токенов. Потеря данных Redis потребует повторного входа. Команда /oauth_revoke отзывает OAuth-доступ во всех клиентах пользователя. Команда /mcp_revoke по-прежнему отзывает только постоянный токен.

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Подключение ChatGPT | Polytech Plan</title>
+<style nonce="$nonce">
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;background:#f0f4f9;color:#17233b;font:16px/1.5 system-ui,sans-serif}
+main{width:min(460px,100%);padding:clamp(22px,6vw,38px);background:white;border:1px solid #dfe6f0;border-radius:22px;box-shadow:0 12px 48px #1327440d}
+header{display:flex;align-items:center;gap:12px;font-weight:700}
+b{background:#193458;color:white;display:grid;place-items:center;width:36px;height:36px;border-radius:10px}
+h1{font-size:26px;line-height:1.2;letter-spacing:-.7px;margin:26px 0 12px}
+p{color:#485872;margin:0 0 20px}
+a,button,input{display:block;width:100%;padding:12px;border:0;border-radius:11px;text-align:center;font:inherit;font-weight:600}
+a,button{cursor:pointer;background:#1858be;color:white;text-decoration:none}
+a{background:#ebf3ff;color:#154fa6}
+label{display:block;font-weight:600;margin:22px 0 6px}
+small{display:block;color:#54647a;font-size:14px}
+input{border:1px solid #aebed3;letter-spacing:.24em;font-size:20px;margin:12px 0 18px}
+button:last-child{background:none;color:#526078;margin-top:4px}
+[role=alert]{color:#a62339;margin-bottom:12px}
+[role=alert]:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+<header><b>PP</b>Polytech Plan</header>
+<section $expired>
+<h1>Запрос больше не действует</h1>
+<p>Время входа истекло, запрос отменён или код уже использован. Закрой эту страницу и начни подключение заново в ChatGPT.</p>
+</section>
+<section $active>
+<h1>Подключить ChatGPT?</h1>
+<p>ChatGPT сможет читать профиль и расписание, создавать и удалять дедлайны группы, менять напоминания. Доступ можно отозвать в боте командой /oauth_revoke.</p>
+<a href="$link" target="_blank" rel="noopener noreferrer">Открыть Telegram</a>
+<form method="post" action="/oauth/complete">
+<input type="hidden" name="proof" value="$proof">
+<label for="pin">Код из Telegram</label>
+<small>Подтверди подключение в боте и введи 8 цифр. На вход есть 10 минут. Никому не пересылай код.</small>
+<input id="pin" name="pin" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required>
+<div role="alert">$message</div>
+<button type="submit">Разрешить доступ</button>
+<button type="submit" formnovalidate name="cancel" value="yes">Отмена</button>
+</form>
+</section>
+</main>
+</body>
+</html>

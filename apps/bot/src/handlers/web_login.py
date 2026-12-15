@@ -34,9 +34,13 @@ async def default_success(ms: Message, result: AuthResponse) -> None:
     )
 
 
-async def start_web_login(ms: Message, api: AuthApi):
+async def start_web_login(
+    ms: Message, api: AuthApi, *, on_success: OnSuccess = default_success
+) -> None:
+    if not ms.from_user:
+        return
     owner = ms.from_user.id
-    link = await api.create_session(LoginCreate(owner=owner))
+    link = await api.create_session(LoginCreate(owner=owner, user_id=owner))
     minutes = max(link.expires_in // 60, 1)
     sent = await ms.answer(
         "🔐 Нажми кнопку и введи логин и пароль от личного кабинета.\n\n"
@@ -48,7 +52,7 @@ async def start_web_login(ms: Message, api: AuthApi):
     if previous is not None:
         previous.cancel()
     task = asyncio.create_task(
-        wait_login(sent, api, owner, link), name=f"login:{owner}"
+        wait_login(sent, api, link, on_success), name=f"login:{owner}"
     )
     pending[owner] = task
     task.add_done_callback(
@@ -59,9 +63,9 @@ async def start_web_login(ms: Message, api: AuthApi):
 async def wait_login(
     ms: Message,
     api: AuthApi,
-    owner: int,
     link: LoginLink,
-):
+    on_success: OnSuccess,
+) -> None:
     result: LoginStatus = LoginStatus(status="expired")
     status = "expired"
     deadline = asyncio.get_running_loop().time() + link.expires_in + 2
@@ -76,7 +80,7 @@ async def wait_login(
         await ms.edit_reply_markup(reply_markup=None)
     if status == "ready" and result.fio is not None and result.group is not None:
         auth = AuthResponse(group=result.group, fio=result.fio)
-        await default_success(ms, auth)
+        await on_success(ms, auth)
     elif status == "failed":
         await ms.answer("Слишком много неудачных попыток, попробуйте позже")
     else:

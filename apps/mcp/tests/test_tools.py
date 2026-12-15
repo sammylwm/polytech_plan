@@ -1,10 +1,12 @@
 import asyncio
 import json
 from unittest import IsolatedAsyncioTestCase
+from unittest.mock import patch
 
 import httpx
 
 from main import create_app
+from settings.config import settings
 
 TASK = {"subject": "Физика", "homework": "Лабораторная", "date": "2026-12-18"}
 
@@ -177,3 +179,14 @@ class ToolTests(IsolatedAsyncioTestCase):
             error = await self.call("delete_deadline", deadline_id=8, confirmed=True)
             self.assertTrue(error["isError"])
             self.assertNotIn("private backend message", str(error))
+
+    async def test_oauth_discovery(self) -> None:
+        async with self.lifespan, self.client:
+            with patch.object(settings.app, "oauth_issuer", "https://plan.example"):
+                response = await self.rpc("tools/list", {}, "")
+                self.assertEqual(response.status_code, 401)
+                self.assertIn(
+                    'resource_metadata="https://plan.example/.well-known/oauth-protected-resource/mcp"',
+                    response.headers["www-authenticate"],
+                )
+                self.assertEqual((await self.rpc("tools/list", {})).status_code, 200)

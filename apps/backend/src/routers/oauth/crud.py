@@ -1,0 +1,278 @@
+import base64
+import hashlib
+import hmac
+import re
+import secrets
+from urllib.parse import urlencode
+
+from pydantic import BaseModel
+from redis.asyncio import Redis
+from shared.status import MCP_TOKEN_INVALID
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.models import User
+from lib.token import generate_token, token_hash
+from settings.config import settings
+
+CLIENT = "polytech-chatgpt"
+SCOPE = "mcp"
+OFFLINE = "offline_access"
+LOGIN_TTL = 600
+ACCESS_TTL = 900
+REFRESH_TTL = 30 * 86400
+config = settings.core.oauth
+
+
+class OAuthError(Exception):
+    def __init__(self, error: str, status: int = 400) -> None:
+        self.error = error
+        self.status = status
+        super().__init__(error)
+
+
+class Login(BaseModel):
+    challenge: str
+    state: str
+    scope: str
+    redirect_uri: str
+    resource: str
+
+
+class Grant(BaseModel):
+    user_id: int
+    generation: str
+    scope: str
+    resource: str
+
+
+class Code(BaseModel):
+    login: Login
+    grant: Grant
+
+
+class Approval(BaseModel):
+    pin_hash: str
+    grant: Grant
+
+
+def resource() -> str:
+    return f"{config.issuer}/mcp"
+
+
+def challenge(verifier: str) -> str:
+    digest = hashlib.sha256(verifier.encode()).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
+def validate_login(params: dict[str, str]) -> Login:
+    if (
+        params.get("client_id") != CLIENT
+        or params.get("redirect_uri") != config.redirect_uri
+    ):
+        raise OAuthError("invalid_request")
+    if params.get("response_type") != "code":
+        raise OAuthError("unsupported_response_type")
+    if params.get("resource") != resource():
+        raise OAuthError("invalid_target")
+    pkce = params.get("code_challenge", "")
+    if params.get("code_challenge_method") != "S256" or not re.fullmatch(
+        r"[A-Za-z0-9_-]{43}", pkce
+    ):
+        raise OAuthError("invalid_request")
+    scopes = set(params.get("scope", SCOPE).split())
+    if SCOPE not in scopes or scopes - {SCOPE, OFFLINE}:
+        raise OAuthError("invalid_scope")
+    state = params.get("state", "")
+    if not state or len(state) > 2048:
+        raise OAuthError("invalid_request")
+    return Login(
+        challenge=pkce,
+        state=state,
+        scope=" ".join(sorted(scopes)),
+        redirect_uri=config.redirect_uri,
+        resource=resource(),
+    )
+
+
+def login_id(proof: str) -> str:
+    return token_hash(proof)[:32]
+
+
+async def begin(redis: Redis, params: dict[str, str]) -> str:
+    login = validate_login(params)
+    proof = generate_token()
+    await redis.set(
+        f"oauth:login:{login_id(proof)}", login.model_dump_json(), ex=LOGIN_TTL
+    )
+    return proof
+
+
+def generation_key(user_id: int) -> str:
+    return f"oauth:generation:{user_id}"
+
+
+async def revoke(redis: Redis, user_id: int) -> None:
+    await redis.delete(generation_key(user_id))
+
+
+def hash_pin(identifier: str, pin: str) -> str:
+    return hmac.digest(
+        config.client_secret.get_secret_value().encode(),
+        f"{identifier}:{pin}".encode(),
+        "sha256",
+    ).hex()
+
+
+async def decide(
+    redis: Redis, identifier: str, user_id: int, allow: bool
+) -> str | None:
+    key = f"oauth:login:{identifier}"
+    raw = await redis.get(key)
+    if not raw:
+        raise OAuthError("expired_request")
+    login = Login.model_validate_json(raw)
+    if not allow:
+        await redis.delete(key)
+        return None
+    generation_id = generation_key(user_id)
+    await redis.set(
+        generation_id, generate_token(), nx=True, ex=REFRESH_TTL + LOGIN_TTL
+    )
+    generation = await redis.get(generation_id)
+    if not isinstance(generation, str) or not generation:
+        raise OAuthError("expired_request")
+    pin = f"{secrets.randbelow(100_000_000):08d}"
+    approval = Approval(
+        pin_hash=hash_pin(identifier, pin),
+        grant=Grant(
+            user_id=user_id,
+            generation=generation,
+            scope=login.scope,
+            resource=login.resource,
+        ),
+    )
+    if not await redis.set(
+        f"oauth:approval:{identifier}",
+        approval.model_dump_json(),
+        nx=True,
+        ex=LOGIN_TTL,
+    ):
+        raise OAuthError("expired_request")
+    return pin
+
+
+async def finish(redis: Redis, proof: str, pin: str, cancel: bool) -> str:
+    identifier = login_id(proof)
+    key = f"oauth:login:{identifier}"
+    raw = await redis.get(key)
+    if not raw:
+        raise OAuthError("expired_request")
+    login = Login.model_validate_json(raw)
+    if login.redirect_uri != config.redirect_uri or login.resource != resource():
+        raise OAuthError("invalid_request")
+    params = {"state": login.state, "iss": config.issuer}
+    if cancel:
+        await redis.delete(key)
+        params["error"] = "access_denied"
+    else:
+        approval_key = f"oauth:approval:{identifier}"
+        data = await redis.get(approval_key)
+        if not data:
+            raise OAuthError("pending")
+        attempts = f"oauth:attempts:{identifier}"
+        count = await redis.incr(attempts)
+        if count == 1:
+            await redis.expire(attempts, LOGIN_TTL)
+        if count > 5:
+            await redis.delete(key)
+            raise OAuthError("expired_request")
+        approval = Approval.model_validate_json(data)
+        if not hmac.compare_digest(approval.pin_hash, hash_pin(identifier, pin)):
+            raise OAuthError("invalid_pin")
+        if not await redis.getdel(key):
+            raise OAuthError("expired_request")
+        await redis.delete(approval_key, attempts)
+        code = generate_token()
+        await redis.set(
+            f"oauth:code:{token_hash(code)}",
+            Code(login=login, grant=approval.grant).model_dump_json(),
+            ex=60,
+        )
+        params["code"] = code
+    return f"{config.redirect_uri}?{urlencode(params)}"
+
+
+async def active(redis: Redis, grant: Grant) -> bool:
+    return (
+        grant.resource == resource()
+        and await redis.get(generation_key(grant.user_id)) == grant.generation
+    )
+
+
+async def exchange(redis: Redis, form: dict[str, str]) -> dict[str, str | int]:
+    kind = form.get("grant_type")
+    if (
+        form.get("resource", resource() if kind == "refresh_token" else "")
+        != resource()
+    ):
+        raise OAuthError("invalid_target")
+    if kind == "authorization_code":
+        verifier = form.get("code_verifier", "")
+        if (
+            not re.fullmatch(r"[A-Za-z0-9._~-]{43,128}", verifier)
+            or form.get("redirect_uri") != config.redirect_uri
+        ):
+            raise OAuthError("invalid_grant")
+        raw = await redis.getdel("oauth:code:" + token_hash(form.get("code", "")))
+        if not raw:
+            raise OAuthError("invalid_grant")
+        code = Code.model_validate_json(raw)
+        if code.login.redirect_uri != config.redirect_uri or not hmac.compare_digest(
+            challenge(verifier), code.login.challenge
+        ):
+            raise OAuthError("invalid_grant")
+        grant = code.grant
+    elif kind == "refresh_token":
+        raw = await redis.getdel(
+            "oauth:refresh:" + token_hash(form.get("refresh_token", ""))
+        )
+        if not raw:
+            raise OAuthError("invalid_grant")
+        grant = Grant.model_validate_json(raw)
+        if "scope" in form and set(form["scope"].split()) != set(grant.scope.split()):
+            raise OAuthError("invalid_scope")
+    else:
+        raise OAuthError("unsupported_grant_type")
+    if not await active(redis, grant):
+        raise OAuthError("invalid_grant")
+    access = "oa1_" + generate_token()
+    result: dict[str, str | int] = {
+        "access_token": access,
+        "token_type": "Bearer",
+        "expires_in": ACCESS_TTL,
+        "scope": grant.scope,
+    }
+    data = grant.model_dump_json()
+    await redis.set("oauth:access:" + token_hash(access), data, ex=ACCESS_TTL)
+    if OFFLINE in grant.scope.split():
+        refresh = generate_token()
+        await redis.set("oauth:refresh:" + token_hash(refresh), data, ex=REFRESH_TTL)
+        result["refresh_token"] = refresh
+    await redis.expire(generation_key(grant.user_id), REFRESH_TTL + LOGIN_TTL)
+    return result
+
+
+async def verify(redis: Redis, db: AsyncSession, token: str) -> int:
+    raw = (
+        await redis.get("oauth:access:" + token_hash(token)) if config.enabled else None
+    )
+    if not raw:
+        raise MCP_TOKEN_INVALID.fresh()
+    grant = Grant.model_validate_json(raw)
+    if not await active(redis, grant):
+        raise MCP_TOKEN_INVALID.fresh()
+    uid = await db.scalar(select(User.tg_uid).where(User.id == grant.user_id))
+    if uid is None:
+        raise MCP_TOKEN_INVALID.fresh()
+    return uid

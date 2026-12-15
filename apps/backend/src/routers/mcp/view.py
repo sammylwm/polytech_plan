@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from shared.lib import build_responses
 from shared.schemas.mcp import McpIdentity, McpTokenResponse
@@ -13,6 +13,7 @@ from shared.status import (
 )
 
 from lib.deps import SessionDep, UserDep, require_bot
+from routers.oauth import crud as oauth
 
 from . import crud
 
@@ -21,6 +22,7 @@ router = APIRouter(tags=["mcp"])
 
 @router.post("/verify/", responses=build_responses(MCP_TOKEN_INVALID))
 async def verify_mcp(
+    request: Request,
     session: SessionDep,
     response: Response,
     credentials: Annotated[
@@ -30,6 +32,15 @@ async def verify_mcp(
     if credentials is None:
         raise MCP_TOKEN_INVALID.fresh()
     response.headers["Cache-Control"] = "no-store"
+    if (
+        credentials.credentials.startswith("oa1_")
+        and len(credentials.credentials) == 47
+    ):
+        return McpIdentity(
+            tg_uid=await oauth.verify(
+                request.app.state.redis, session, credentials.credentials
+            )
+        )
     return McpIdentity(tg_uid=await crud.verify_token(credentials.credentials, session))
 
 

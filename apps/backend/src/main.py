@@ -11,6 +11,7 @@ from shared.lib import AppHTTPException
 from core.models import db_helper
 from routers import router
 from routers.auth.page import router as login_page_router
+from routers.oauth import view as oauth
 from scheduler import get_reminders
 from settings.config import settings
 
@@ -52,6 +53,9 @@ app = FastAPI(debug=settings.app.debug, lifespan=lifespan)
 
 app.include_router(router, prefix="/api")
 app.include_router(login_page_router)
+app.include_router(oauth.router)
+app.include_router(oauth.internal)
+app.add_exception_handler(oauth.OAuthError, oauth.oauth_error)
 
 
 @app.exception_handler(AppHTTPException)
@@ -66,5 +70,4 @@ async def app_http_exception_handler(request, exc: AppHTTPException):
 
 
 if __name__ == "__main__":
-    print(settings.model_dump_json(indent=2))
     uvicorn.run("main:app", host=settings.app.host, port=settings.app.port, reload=True)
