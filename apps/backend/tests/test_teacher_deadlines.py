@@ -143,8 +143,9 @@ class TeacherDeadlines(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.json().get("group"))
         self.db.add.side_effect = lambda row: setattr(row, "id", 2)
-        response = await self.client.post("", json={**TASK, "group": "221-362"})
+        response = await self.client.post("", json=TASK)
         self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["group"], "221-361")
         row = self.db.add.call_args.args[0]
         self.assertEqual(row.group, "221-361")
         self.assertIsNone(row.teacher_id)

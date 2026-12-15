@@ -155,7 +155,7 @@ def _read(deadline: Deadline) -> DeadlineRead:
     return DeadlineRead(
         id=deadline.id,
         session=deadline.session,
-        group=deadline.group if deadline.teacher_id else None,
+        group=deadline.group,
         subject=deadline.subject,
         date=deadline.date,
         homework=deadline.description,

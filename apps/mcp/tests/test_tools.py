@@ -135,9 +135,18 @@ class ToolTests(IsolatedAsyncioTestCase):
     async def test_filters_and_reminders(self) -> None:
         async with self.lifespan, self.client:
             for name in ("get_schedule", "get_deadlines"):
-                result = await self.call(name, start="2026-12-15", session=True)
+                result = await self.call(
+                    name,
+                    "second",
+                    start="2026-12-15",
+                    session=True,
+                    tg_uid=42,
+                    group="221-362",
+                )
                 self.assertFalse(result["isError"], result)
                 params = self.calls[-1].url.params
+                self.assertEqual(params["tg_uid"], "2")
+                self.assertNotIn("group", params)
                 self.assertEqual(params["start"], params["end"])
                 self.assertEqual(params["session"], "true")
                 self.assertTrue(

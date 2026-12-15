@@ -17,7 +17,7 @@ from dependencies import CHANGE, CREATE, READ, access, period_end
 def register(server: FastMCP) -> None:
     @server.tool(
         annotations=READ,
-        description="Дедлайны за день или период включительно. session=true для сессии, false для семестра, без фильтра оба. deletable_only=true для доступных к удалению.",
+        description="Дедлайны текущего пользователя за день или период включительно. Группа определяется автоматически по профилю, не спрашивай её. session=true для сессии, false для семестра, без фильтра оба. deletable_only=true для доступных к удалению.",
     )
     async def get_deadlines(
         ctx: Context,
@@ -37,7 +37,7 @@ def register(server: FastMCP) -> None:
 
     @server.tool(
         annotations=READ,
-        description="Разобрать текст задания через ИИ бэкенда и получить черновик без сохранения.",
+        description="Разобрать текст задания через ИИ бэкенда и получить черновик без сохранения. Группа студента берётся из профиля. Для преподавателя в тексте нужна одна целевая группа.",
     )
     async def parse_deadline(ctx: Context, request: DeadlineParse) -> DeadlineParsed:
         with access(ctx) as user:
@@ -45,7 +45,7 @@ def register(server: FastMCP) -> None:
 
     @server.tool(
         annotations=CREATE,
-        description="Создать дедлайн для группы после подтверждения пользователем. Для преподавателя укажи group, для сессии session=true. Не выдумывай идентификаторы вложений.",
+        description="Создать дедлайн для группы после подтверждения пользователем. Для студента не спрашивай и не передавай group, группа берётся из профиля. Для преподавателя укажи целевую group. Для сессии укажи session=true. Не выдумывай идентификаторы вложений.",
     )
     async def create_deadline(
         ctx: Context, request: DeadlineCreate, confirmed: bool = False

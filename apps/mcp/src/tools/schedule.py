@@ -10,7 +10,7 @@ from dependencies import READ, access, period_end
 def register(server: FastMCP) -> None:
     @server.tool(
         annotations=READ,
-        description="Расписание за день или период включительно. Даты YYYY-MM-DD. Для экзаменов и зачётов укажи session=true.",
+        description="Расписание текущего пользователя за день или период включительно. Группа определяется автоматически по профилю, не спрашивай её. Даты YYYY-MM-DD. Для экзаменов и зачётов укажи session=true.",
     )
     async def get_schedule(
         ctx: Context, start: date, end: date | None = None, session: bool = False
