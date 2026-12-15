@@ -43,7 +43,13 @@ class AuthConfig(BaseModel):
     init_data_ttl: int = 86400
 
 
+class AdminConfig(BaseModel):
+    username: str = ""
+    password: SecretStr = SecretStr("")
+
+
 class CoreConfig(BaseModel):
+    admin: AdminConfig = AdminConfig()
     database: DatabaseConfig = DatabaseConfig()
     redis: RedisConfig = RedisConfig()
     ai: AIConfig = AIConfig()

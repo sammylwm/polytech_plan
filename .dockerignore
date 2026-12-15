@@ -11,3 +11,4 @@ tests
 **/dev.env
 compose*.yaml
 Dockerfile
+/tls/

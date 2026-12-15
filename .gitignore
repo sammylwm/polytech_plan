@@ -12,3 +12,4 @@ wheels/
 dev.env
 
 /polytech_api/media/
+/tls/

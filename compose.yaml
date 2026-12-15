@@ -22,6 +22,34 @@ services:
       redis:
         condition: service_healthy
 
+  admin:
+    profiles: [admin]
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ./apps/backend/src/settings/envs/.env
+    environment:
+      APP__CORE__DATABASE__HOST: db
+      APP__APP__DEBUG: "false"
+    entrypoint: ["uvicorn"]
+    command:
+      - admin:create_app
+      - --factory
+      - --host=0.0.0.0
+      - --port=8443
+      - --workers=1
+      - --ssl-certfile=/tls/fullchain.pem
+      - --ssl-keyfile=/tls/privkey.pem
+    volumes:
+      - ./tls:/tls:ro
+    ports:
+      - "8443:8443"
+    depends_on:
+      api:
+        condition: service_started
+
   bot:
     build:
       context: .

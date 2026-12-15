@@ -32,7 +32,9 @@ docker compose -f compose.dev.yaml up -d --build
 
 | Переменная | По умолчанию | Описание |
 |---|---|---|
-| `APP__APP__DEBUG` | `true` | Режим отладки FastAPI и админка `/admin` |
+| `APP__APP__DEBUG` | `true` | Режим отладки FastAPI |
+| `APP__CORE__ADMIN__USERNAME` | пусто | Логин SQLAdmin |
+| `APP__CORE__ADMIN__PASSWORD` | пусто | Пароль SQLAdmin |
 | `APP__APP__HOST` | `localhost` | Хост при запуске через `python main.py` |
 | `APP__APP__PORT` | `8000` | Порт при запуске через `python main.py` |
 | `APP__APP__ENVIRONMENT` | `development` | `development` / `testing` / `production` |
@@ -343,7 +345,17 @@ curl -X PATCH 'http://127.0.0.1:8000/api/user/?tg_uid=123456' \
 | Путь | Описание |
 |---|---|
 | `GET /login?s=<token>` | HTML-форма входа для Telegram WebApp. Не попадает в OpenAPI. Отдаётся со строгим CSP и `Cache-Control: no-store` |
-| `/admin` | Админка SQLAdmin (дедлайны, кеш расписаний, кеш предметов). Включается только при `APP__APP__DEBUG=true` и **не имеет авторизации** |
+
+## Админка
+
+SQLAdmin работает в отдельном сервисе `admin`. На порту 8443 доступны пользователи, дедлайны и кеши расписаний и предметов. На порту API маршрут `/admin` отключён даже в режиме отладки.
+
+1. В `apps/backend/src/settings/envs/.env` задайте `APP__CORE__ADMIN__USERNAME` и `APP__CORE__ADMIN__PASSWORD`. Если любое поле пустое, панель не запустится. Для генерации пароля можно использовать `openssl rand -hex 32`.
+2. В корне репозитория создайте каталог `tls`. Поместите туда цепочку сертификатов для домена панели в `fullchain.pem` и закрытый ключ в `privkey.pem`. Контейнер видит только содержимое этого каталога, поэтому используйте файлы без ссылок за его пределы. Ограничьте доступ к ключу командой `chmod 600 tls/privkey.pem`.
+3. Из корня выполните `docker compose --profile admin up -d --build`. Если API уже обновлён и работает, отдельно запустить или обновить панель можно командой `docker compose up -d --build --no-deps admin`. Текущий CI/CD обновляет только API и бота.
+4. Откройте `https://admin.example.org:8443/admin/`, подставив свой домен. Порт 8443 опубликован на всех интерфейсах. По возможности ограничьте входящие подключения к нему своим IP на стороне хостинга.
+
+После обновления сертификата выполните `docker compose restart admin`. После замены пароля пересоздайте контейнер командой `docker compose up -d --no-deps --force-recreate admin`. Ключ подписи сессий создаётся при каждом запуске единственного процесса Uvicorn, поэтому перезапуск завершает все сессии.
 
 ## База данных
 

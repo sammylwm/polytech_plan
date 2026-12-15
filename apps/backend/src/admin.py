@@ -1,8 +1,13 @@
-from fastapi import FastAPI
+from secrets import compare_digest, token_urlsafe
+
+from fastapi import FastAPI, Request
 from sqladmin import Admin, ModelView
+from sqladmin.authentication import AuthenticationBackend
 
 from core.models import Deadline, OwnerSubjects, WeekSchedule, db_helper
 from core.models.user import User
+from settings.config import settings
+from settings.core import AdminConfig
 
 
 class UserAdmin(ModelView, model=User):
@@ -73,10 +78,59 @@ class OwnerSubjectsAdmin(ModelView, model=OwnerSubjects):
     can_edit = False
 
 
-def setup_admin(app: FastAPI) -> Admin:
-    admin = Admin(app, db_helper.engine, title="Polytech Plan")
+class AdminAuth(AuthenticationBackend):
+    def __init__(self, config: AdminConfig) -> None:
+        if (
+            not config.username.strip()
+            or not config.password.get_secret_value().strip()
+        ):
+            raise ValueError(
+                "Set APP__CORE__ADMIN__USERNAME and APP__CORE__ADMIN__PASSWORD"
+            )
+        super().__init__(
+            secret_key=token_urlsafe(32),
+            session_cookie="polytech_admin",
+            path="/admin",
+            max_age=3600,
+            same_site="strict",
+            https_only=True,
+        )
+        self.config = config
+
+    async def login(self, request: Request) -> bool:
+        form = await request.form()
+        username = form.get("username")
+        password = form.get("password")
+        if not isinstance(username, str) or not isinstance(password, str):
+            return False
+        valid_user = compare_digest(username.encode(), self.config.username.encode())
+        valid_password = compare_digest(
+            password.encode(), self.config.password.get_secret_value().encode()
+        )
+        if not (valid_user and valid_password):
+            return False
+        request.session.clear()
+        request.session["user_id"] = self.config.username
+        return True
+
+    async def logout(self, request: Request) -> bool:
+        request.session.clear()
+        return True
+
+    async def authenticate(self, request: Request) -> bool:
+        return request.session.get("user_id") == self.config.username
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(openapi_url=None)
+    admin = Admin(
+        app,
+        db_helper.engine,
+        title="Polytech Plan",
+        authentication_backend=AdminAuth(settings.core.admin),
+    )
     admin.add_view(WeekScheduleAdmin)
     admin.add_view(UserAdmin)
     admin.add_view(OwnerSubjectsAdmin)
     admin.add_view(DeadlineAdmin)
-    return admin
+    return app

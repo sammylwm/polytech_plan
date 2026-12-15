@@ -8,7 +8,6 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from shared.lib import AppHTTPException
 
-from admin import setup_admin
 from core.models import db_helper
 from routers import router
 from routers.auth.page import router as login_page_router
@@ -64,10 +63,6 @@ async def app_http_exception_handler(request, exc: AppHTTPException):
         status_code=exc.status_code,
         headers=exc.headers,
     )
-
-
-if settings.app.debug:
-    setup_admin(app)
 
 
 if __name__ == "__main__":
