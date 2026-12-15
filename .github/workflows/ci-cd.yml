@@ -12,6 +12,14 @@ permissions:
 
 jobs:
   ci:
+    permissions:
+      contents: read
+      packages: write
+    env:
+      COMPOSE_FILE: compose.yaml:compose.ghcr.yaml
+      IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+    outputs:
+      image_tag: ${{ env.IMAGE_TAG }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -34,6 +42,8 @@ jobs:
         run: |
           cp apps/backend/src/settings/envs/{template.env,.env}
           cp apps/bot/src/settings/{template.env,.env}
+          export IMAGE_PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "IMAGE_PREFIX=$IMAGE_PREFIX" >> "$GITHUB_ENV"
           docker compose config --quiet
           docker compose build api bot
 
@@ -50,7 +60,18 @@ jobs:
             -v "$GITHUB_WORKSPACE/apps/bot/tests:/tests:ro" \
             --entrypoint python bot -m unittest discover -s /tests -v
 
+      - name: Publish tested images to GHCR
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker compose push api bot
+
   deploy:
+    permissions:
+      contents: read
+      packages: read
     needs: ci
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
@@ -59,6 +80,8 @@ jobs:
       group: production
       cancel-in-progress: false
     env:
+      IMAGE_TAG: ${{ needs.ci.outputs.image_tag }}
+      GHCR_TOKEN: ${{ github.token }}
       DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
       DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
       DEPLOY_USER: ${{ vars.DEPLOY_USER || 'root' }}
@@ -82,10 +105,16 @@ jobs:
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
           encoded_path=$(printf '%s' "$DEPLOY_PATH" | base64 -w 0)
 
-          ssh -i "$ssh_dir/deploy_key" -p "$DEPLOY_PORT" -l "$DEPLOY_USER" \
+          send_script() {
+            printf 'registry_token=%q\n' "$GHCR_TOKEN"
+            cat
+          }
+
+          send_script <<'REMOTE' | ssh -i "$ssh_dir/deploy_key" -p "$DEPLOY_PORT" -l "$DEPLOY_USER" \
             -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
-            -- "$DEPLOY_HOST" bash -s -- "$GITHUB_SHA" "$encoded_path" <<'REMOTE'
+            -- "$DEPLOY_HOST" bash -s -- "$GITHUB_SHA" "$encoded_path" \
+            "$GITHUB_ACTOR" "ghcr.io/${GITHUB_REPOSITORY,,}" "$IMAGE_TAG"
           set -euo pipefail
           deploy_sha=$1
           cd -- "$(printf '%s' "$2" | base64 -d)"
@@ -107,6 +136,13 @@ jobs:
             exit 1
           fi
 
+          export COMPOSE_FILE=compose.yaml:compose.ghcr.yaml
+          export IMAGE_PREFIX="$4" IMAGE_TAG="$5"
           docker compose config --quiet
-          docker compose up -d --build --wait --wait-timeout 120 api bot
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          echo "$registry_token" | docker login ghcr.io -u "$3" --password-stdin
+          docker compose pull api bot
+          docker compose up -d --no-build --wait --wait-timeout 120 api bot
           REMOTE

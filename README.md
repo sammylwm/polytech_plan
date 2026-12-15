@@ -41,6 +41,18 @@ docker compose logs -f api bot
 
 Compose запускает PostgreSQL 17, Redis 7.4, API и бота. Контейнер API применяет миграции перед запуском Uvicorn. Бот обращается к API по адресу `http://api:8000`. На хосте откройте [Swagger UI](http://127.0.0.1:8000/docs) или [ReDoc](http://127.0.0.1:8000/redoc). Для остановки выполните `docker compose down`.
 
+## Деплой через GitHub Actions
+
+При push в `main` или ручном запуске CI/CD на `main` GitHub Actions собирает и проверяет образы API и бота, затем публикует их в GHCR. Для pull request выполняются только сборка и проверки. В [compose.ghcr.yaml](compose.ghcr.yaml) к имени репозитория добавляются суффиксы `-api` и `-bot`. Тег содержит SHA коммита, ID запуска и номер попытки.
+
+Для первого деплоя проверьте следующие условия.
+
+- У репозитория есть доступ на запись к обоим пакетам GHCR. Для новых пакетов workflow использует встроенный `GITHUB_TOKEN` с правом `packages: write`.
+- В окружении GitHub `envs` заданы переменные `DEPLOY_HOST`, `DEPLOY_PATH`, при необходимости `DEPLOY_USER` и `DEPLOY_PORT`, а также секреты `DEPLOY_SSH_KEY` и `DEPLOY_KNOWN_HOSTS`.
+- На сервере Linux amd64 установлены Docker и Compose v2, доступен ghcr.io. В каталоге `DEPLOY_PATH` подготовлены оба файла `.env` и чистая ветка `main` с доступом к origin.
+
+Сервер получает временный токен с правом чтения пакетов по SSH, выполняет `docker compose pull api bot` и запускает сервисы с `--no-build`. Временный каталог авторизации Docker удаляется при выходе. Для повторного деплоя запустите CI/CD на `main` через Actions. Следите за свободным местом на сервере, поскольку старые версии образов сохраняют свои теги.
+
 ## Локальная разработка
 
 Для запуска приложений на хосте нужны Python 3.13 и uv. В обоих файлах укажите `APP__CORE__REDIS__HOST=127.0.0.1`, в API задайте `APP__CORE__DATABASE__HOST=127.0.0.1`, а в боте `APP__CORE__API__PATH=http://127.0.0.1:8000`.

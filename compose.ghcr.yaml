@@ -1,0 +1,5 @@
+services:
+  api:
+    image: ${IMAGE_PREFIX:?}-api:${IMAGE_TAG:?}
+  bot:
+    image: ${IMAGE_PREFIX:?}-bot:${IMAGE_TAG:?}
