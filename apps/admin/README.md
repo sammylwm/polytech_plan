@@ -21,7 +21,7 @@ location ^~ /monitor/ {
 }
 ```
 
-4. Проверь конфигурацию командой `sudo nginx -t` и примени её через `sudo systemctl reload nginx`. Из корня проекта после настройки выполни `docker compose --profile monitor up -d --build api bot monitor`. Это обновляет API и основного бота, применяет миграции при старте API и запускает polling. Профиль мониторинга включается вручную, автоматический деплой его не обновляет.
+4. Проверь конфигурацию командой `sudo nginx -t` и примени её через `sudo systemctl reload nginx`. После настройки запусти CI/CD для `main` в GitHub Actions или дождись следующего push в `main`. GitHub собирает и публикует образ `-monitor` в GHCR. Если на сервере есть непустой `apps/admin/src/settings/.env`, деплой включает профиль `monitor`, скачивает образ и запускает его с `--no-build`. Проверь состояние командой `docker compose --profile monitor ps monitor`.
 5. Проверь, что `https://lednevs.ru/monitor/` возвращает HTTP 200, а `https://lednevs.ru/monitor/api/counts` без авторизации возвращает HTTP 403. В личном чате нового бота вызови `/start` и нажми «Открыть мониторинг». Команда `/admin` повторяет кнопку, `/status` запрашивает число записей. Каждая операция в Mini App проверяет подпись Telegram, ID владельца и возраст initData. Через 15 минут открой приложение заново.
 
 ## Данные и ошибки

@@ -5,3 +5,5 @@ services:
     image: ${IMAGE_PREFIX:?}-bot:${IMAGE_TAG:?}
   mcp:
     image: ${IMAGE_PREFIX:?}-mcp:${IMAGE_TAG:?}
+  monitor:
+    image: ${IMAGE_PREFIX:?}-monitor:${IMAGE_TAG:?}

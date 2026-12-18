@@ -45,7 +45,7 @@ jobs:
           cp apps/bot/src/settings/{template.env,.env}
           export IMAGE_PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "IMAGE_PREFIX=$IMAGE_PREFIX" >> "$GITHUB_ENV"
-          docker compose config --quiet
+          docker compose --profile monitor config --quiet
           docker compose --profile monitor build --provenance=false api bot mcp monitor
 
       - name: Check API imports and migration graph
@@ -83,7 +83,7 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
         run: |
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker compose push api bot mcp
+          docker compose --profile monitor push api bot mcp monitor
 
   deploy:
     permissions:
@@ -106,7 +106,7 @@ jobs:
       DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
       DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
     steps:
-      - name: Update API, bot and MCP on the server
+      - name: Update services from GHCR on the server
         shell: bash
         run: |
           : "${DEPLOY_HOST:?Set DEPLOY_HOST in repository variables}"
@@ -155,13 +155,20 @@ jobs:
 
           export COMPOSE_FILE=compose.yaml:compose.ghcr.yaml
           export IMAGE_PREFIX="$4" IMAGE_TAG="$5"
+          services=(api bot mcp)
+          if [[ -s apps/admin/src/settings/.env ]]; then
+            export COMPOSE_PROFILES=monitor
+            services+=(monitor)
+          else
+            echo 'Skipping monitor because apps/admin/src/settings/.env is missing or empty.'
+          fi
           docker compose config --quiet
           export DOCKER_CONFIG
           DOCKER_CONFIG=$(mktemp -d)
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
           echo "$registry_token" | docker login ghcr.io -u "$3" --password-stdin
-          docker compose pull api bot mcp
-          docker compose up -d --no-build --wait --wait-timeout 120 api bot mcp
+          docker compose pull "${services[@]}"
+          docker compose up -d --no-build --wait --wait-timeout 120 "${services[@]}"
 
           previous=$(git config --local --default '' --get polytech.lastSuccessfulTag)
           if [[ $previous == "$IMAGE_TAG" ]]; then
@@ -174,7 +181,7 @@ jobs:
           fi
 
           used_images=$(docker container ls -a --format '{{.Image}}')
-          for service in api bot mcp; do
+          for service in "${services[@]}"; do
             repository="$IMAGE_PREFIX-$service"
             tags=$(docker image ls "$repository" --format '{{.Tag}}')
             while IFS= read -r tag; do
