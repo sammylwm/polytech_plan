@@ -48,6 +48,26 @@ services:
       api:
         condition: service_started
 
+  monitor:
+    profiles: [monitor]
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: ./apps/admin/src/settings/.env
+        required: false
+    environment:
+      APP__CORE__API_URL: http://api:8000
+      APP__CORE__REDIS_HOST: redis
+    ports:
+      - "127.0.0.1:8004:8004"
+    depends_on:
+      api:
+        condition: service_started
+      redis:
+        condition: service_healthy
+
   mcp:
     build:
       context: .

@@ -34,18 +34,19 @@ jobs:
         shell: bash
         run: |
           uv lock --check
-          sources=(apps/backend/src apps/bot/src apps/bot/tests apps/mcp/src apps/mcp/tests packages/shared/src)
+          sources=(apps/admin/src apps/admin/tests apps/backend/tests/test_monitor.py apps/backend/tests/monitor_postgres.py apps/backend/src apps/bot/src apps/bot/tests apps/mcp/src apps/mcp/tests packages/shared/src)
           uvx ruff@0.17.6 check "${sources[@]}"
           uvx ruff@0.17.6 format --check "${sources[@]}"
 
       - name: Validate Compose and build services
         run: |
           cp apps/backend/src/settings/envs/{template.env,.env}
+          sed -i -E 's/^(APP__CORE__DATABASE__(USER|DATABASE|PASSWORD))=.*/\1=monitor_test/' apps/backend/src/settings/envs/.env
           cp apps/bot/src/settings/{template.env,.env}
           export IMAGE_PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "IMAGE_PREFIX=$IMAGE_PREFIX" >> "$GITHUB_ENV"
           docker compose config --quiet
-          docker compose build --provenance=false api bot mcp
+          docker compose --profile monitor build --provenance=false api bot mcp monitor
 
       - name: Check API imports and migration graph
         run: |
@@ -53,6 +54,16 @@ jobs:
             -c 'from main import app; assert app.openapi()["paths"]'
           docker compose run --rm --no-deps -T --entrypoint alembic api \
             -c /app/apps/backend/alembic.ini heads
+
+      - name: Test monitor and database transfers
+        run: |
+          docker compose --profile monitor run --rm --no-deps -T \
+            -v "$GITHUB_WORKSPACE/apps/admin/tests:/tests:ro" \
+            --entrypoint python monitor -m unittest discover -s /tests -v
+          docker compose up -d --wait db
+          docker compose run --rm --no-deps -T \
+            -v "$GITHUB_WORKSPACE/apps/backend/tests:/tests:ro" \
+            api python -m unittest discover -s /tests -p '*monitor*.py' -v
 
       - name: Run bot tests
         run: |

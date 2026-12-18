@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Polytech Plan · Мониторинг</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#c6f36d"/><path d="M4 17h6l4-9 5 16 3-7h6" fill="none" stroke="#162124" stroke-width="2.5" stroke-linejoin="round"/></svg>Polytech Plan</div><button id="refresh">Обновить</button></header>
+<h1>Мониторинг</h1>
+<p id="status">Подключение…</p>
+<nav><button data-tab="base" class="selected">База данных</button><button data-tab="log">Ошибки</button><button data-tab="files">Перенос</button><button data-tab="mail">Рассылка</button></nav>
+<p role="status" id="notice"></p>
+<main id="base">
+<div id="cards"></div>
+<form><input type="search" maxlength="100" placeholder="Поиск по таблице" aria-label="Поиск"><button>Найти</button></form>
+<div id="rows"></div>
+<footer><button id="prev">Назад</button><span id="page"></span><button id="next">Далее</button></footer>
+</main>
+<section id="log" hidden><h2>Последние ошибки</h2><div id="events"></div></section>
+<section id="files" hidden>
+<article><h2>Экспорт JSON</h2><p>Все записи таблицы придут в личный чат. Файл может содержать персональные данные.</p>
+<select aria-label="Таблица"></select><button class="accent" id="export">Отправить файл в Telegram</button></article>
+<article><h2>Импорт JSON</h2><p>До 10 000 записей и 8 МиБ. При совпадении ID или уникальных полей весь импорт отменится.</p>
+<input id="file" type="file" accept=".json,application/json">
+<div id="preview" hidden><h3></h3>Первая запись<pre></pre><button class="accent" id="confirm">Подтвердить импорт</button><button id="cancel">Отмена</button></div>
+</article></section>
+<section id="mail" hidden>
+<article><h2>Сообщение всем</h2>
+<p>Основной бот отправит текст каждому зарегистрированному пользователю, включая тех, кто отключил напоминания.</p>
+<div id="editor">
+<textarea rows="6" maxlength="4096" aria-label="Сообщение" placeholder="Напиши сообщение без разметки"></textarea>
+<small id="length">0 / 4096</small>
+<button class="accent" id="prepare">Предпросмотр</button></div>
+<div id="draft" hidden>
+<p id="message"></p><small>Проверь текст. После отправки отменить рассылку нельзя.</small>
+<button class="accent" id="publish"></button><button id="edit">Вернуться к тексту</button>
+</div></article>
+<article><h2 id="phase">Последняя рассылка</h2><p id="results" role="status"></p></article>
+</section>
+</body></html>

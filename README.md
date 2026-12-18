@@ -77,3 +77,7 @@ uv run --locked --package bot python apps/bot/src/main.py
 ```
 
 Для проверки отправьте боту `/login`, завершите вход и запросите `/day`. Для остановки контейнеров разработки выполните из корня `docker compose -f compose.dev.yaml down`.
+
+## Личный мониторинг
+
+[Настройка отдельного Telegram-бота и Mini App](apps/admin/README.md) для просмотра БД, уведомлений об ошибках и переноса JSON.

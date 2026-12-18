@@ -1,0 +1,37 @@
+:root{color-scheme:dark;--bg:#101617;--panel:#1a2224;--line:#303b3d;--muted:#a5b5b7;--lime:#c6f36d}
+*{box-sizing:border-box}
+body{margin:auto;max-width:740px;background:var(--bg);color:#f3f7f5;font:15px/1.45 system-ui,sans-serif;padding:calc(18px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+header,footer,.brand,form,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand{font-weight:650;font-size:17px}
+h1{font-size:30px;letter-spacing:-1px;margin:26px 0 0}
+h2{font-size:19px;margin:0}
+p,small,footer,dt{color:var(--muted)}
+#status{margin:4px 0 22px;font-size:13px}
+.ok:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--lime);margin-right:7px}
+button,input,select{background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font:inherit;min-width:0}
+button{cursor:pointer;font-weight:550}
+button:disabled{opacity:.42;cursor:default}
+button:active{transform:scale(.98)}
+nav{gap:2px;background:#080e0f;border-radius:14px;padding:4px;margin-bottom:18px}
+nav button{flex:auto;background:none;border:none;color:var(--muted);font-size:14px;padding:10px 4px}
+nav .selected{background:#293436;color:white}
+#cards{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+#cards button{text-align:left;color:var(--muted);font-size:14px;padding:14px}
+strong{display:block;font-size:26px;color:white;font-variant-numeric:tabular-nums}
+#cards .selected{background:#243021;border-color:var(--lime);color:var(--lime)}
+form{margin:18px 0}
+input,select,article button{width:100%}
+article button,select{margin-top:10px}
+.accent{color:#15200c;background:var(--lime)}
+details,article,.event{background:var(--panel);padding:16px;border:1px solid var(--line);border-radius:14px;margin:10px 0;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:600}
+small{display:block;margin-top:5px;font-weight:400}
+dt{margin-top:10px;font-size:13px}
+dd{margin:0;white-space:pre-wrap}
+pre{overflow:auto;max-height:300px}
+#notice,.event b{color:#ffbc93}
+footer{margin-top:18px}
+@media(min-width:620px){#cards{grid-template-columns:repeat(4,1fr)}}
+textarea,#message{display:block;width:100%;font:inherit;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:12px;padding:12px;white-space:pre-wrap;resize:vertical}
+#length{text-align:right}
+@media(max-width:420px){nav{display:grid;grid-template-columns:1fr 1fr}}

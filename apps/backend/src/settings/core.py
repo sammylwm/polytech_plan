@@ -64,6 +64,7 @@ class OAuthConfig(BaseModel):
 
 
 class AdminConfig(BaseModel):
+    api_secret: SecretStr = SecretStr("")
     username: str = ""
     password: SecretStr = SecretStr("")
 

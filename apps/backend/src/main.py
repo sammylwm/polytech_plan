@@ -3,12 +3,14 @@ from contextlib import asynccontextmanager
 import uvicorn
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from shared.lib import AppHTTPException
+from starlette.middleware.base import RequestResponseEndpoint
 
 from core.models import db_helper
+from lib.alerts import report
 from routers import router
 from routers.auth.page import router as login_page_router
 from routers.oauth import view as oauth
@@ -56,6 +58,22 @@ app.include_router(login_page_router)
 app.include_router(oauth.router)
 app.include_router(oauth.internal)
 app.add_exception_handler(oauth.OAuthError, oauth.oauth_error)
+
+
+@app.middleware("http")
+async def monitor_errors(
+    request: Request, call_next: RequestResponseEndpoint
+) -> Response:
+    if not hasattr(request.app.state, "redis"):
+        return await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        await report(request.app.state.redis, "API", type(exc).__name__)
+        raise
+    if response.status_code >= 500:
+        await report(request.app.state.redis, "API", f"HTTP {response.status_code}")
+    return response
 
 
 @app.exception_handler(AppHTTPException)

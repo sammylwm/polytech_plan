@@ -1,0 +1,24 @@
+[project]
+name = "polytech-admin"
+version = "0.1.0"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "shared",
+    "aiogram>=3.31.0",
+    "fastapi>=0.165.2",
+    "uvicorn>=0.56.0",
+    "pydantic>=2.13.5",
+    "pydantic-settings>=2.16.2",
+    "httpx>=0.29.0",
+    "redis>=8.2.0",
+]
+
+[tool.uv.sources]
+shared = { workspace = true }
+
+[tool.ruff]
+src = ["src"]
+
+[tool.ruff.lint]
+extend-select = ["I"]
