@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 import httpx
 from aiogram import Bot, Dispatcher
 from aiogram.types import Message, Update
+from pydantic import ValidationError
 
 from handlers import make_router
 from main import create_app
@@ -16,7 +17,11 @@ from settings.config import Settings
 TOKEN = "123:test"
 CONFIG = Settings.model_validate(
     {
-        "app": {"token": TOKEN, "owner_id": 42, "public_url": "https://example.org"},
+        "app": {
+            "token": TOKEN,
+            "owner_id": 42,
+            "public_url": "https://example.org/monitor",
+        },
         "core": {"api_secret": "a" * 32},
     }
 )
@@ -129,6 +134,35 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(
                         reply.await_count, int(uid == 42 and kind == "private")
                     )
+
+            keyboard = reply.await_args.kwargs["reply_markup"]
+            self.assertEqual(
+                keyboard.inline_keyboard[0][0].web_app.url,
+                "https://example.org/monitor/",
+            )
+
+    def test_public_url(self) -> None:
+        for url in ("https://example.org/", "https://example.org/monitor/"):
+            config = Settings.model_validate(
+                {
+                    "app": {**CONFIG.app.model_dump(), "public_url": url},
+                    "core": CONFIG.core,
+                }
+            )
+            self.assertEqual(str(config.app.public_url), url)
+        for url in (
+            "http://example.org/monitor/",
+            "https://example.org/monitor/?q=1",
+            "https://example.org/monitor/#test",
+            "https://user:pass@example.org/monitor/",
+        ):
+            with self.assertRaises(ValidationError):
+                Settings.model_validate(
+                    {
+                        "app": {**CONFIG.app.model_dump(), "public_url": url},
+                        "core": CONFIG.core,
+                    }
+                )
 
     async def test_delivery(self) -> None:
         import asyncio

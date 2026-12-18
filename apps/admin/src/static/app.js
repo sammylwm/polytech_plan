@@ -12,7 +12,7 @@ function node(tag, value) {
 }
 async function api(path, method='GET', body, headers={}) {
   if (!tg?.initData) throw Error('Открой панель из личного чата с ботом')
-  const response = await fetch('/api/' + path, {method, body, cache:'no-store',
+  const response = await fetch('./api/' + path, {method, body, cache:'no-store',
     headers:{'X-Telegram-Init-Data':tg.initData, ...headers}})
   const data = await response.json().catch(() => ({}))
   if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : 'Ошибка запроса ' + response.status)

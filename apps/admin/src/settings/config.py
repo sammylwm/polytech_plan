@@ -11,17 +11,18 @@ class AppConfig(BaseModel):
 
     @field_validator("public_url")
     @classmethod
-    def check_origin(cls, url: HttpUrl) -> HttpUrl:
+    def check_public_url(cls, url: HttpUrl) -> HttpUrl:
         if (
             url.scheme != "https"
-            or url.path != "/"
-            or url.query
-            or url.fragment
+            or url.query is not None
+            or url.fragment is not None
             or url.username
             or url.password
         ):
-            raise ValueError("Укажи HTTPS-адрес отдельного домена")
-        return url
+            raise ValueError(
+                "Укажи HTTPS-адрес без логина, пароля, параметров и фрагмента"
+            )
+        return HttpUrl(str(url).rstrip("/") + "/")
 
 
 class CoreConfig(BaseModel):
