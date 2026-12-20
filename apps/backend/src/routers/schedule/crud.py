@@ -87,8 +87,10 @@ async def _cached(
         lessons = await fetch()
         await _save_subjects(db, owner, {kind: _subject_names(lessons)}, merge=True)
         for week in weeks:
+            if week in cached:
+                continue
             cached[week] = expand(lessons, week, week + WEEK - timedelta(days=1))
-            await _save_week(db, owner, kind, week, cached[week])
+            await _save_week(db, owner, kind, week, cached[week], replace=False)
         await db.commit()
     return ScheduleResponse(
         lessons=[
@@ -180,11 +182,16 @@ async def _save_week(
     kind: ScheduleKind,
     week: date,
     lessons: list[Lesson],
+    *,
+    replace: bool,
 ) -> None:
     payload = [lesson.model_dump(mode="json") for lesson in lessons]
     stmt = insert(WeekSchedule).values(
         owner=owner, kind=kind, week_start=week, lessons=payload
     )
+    if not replace:
+        await db.execute(stmt.on_conflict_do_nothing())
+        return
     stmt = stmt.on_conflict_do_update(
         index_elements=[WeekSchedule.owner, WeekSchedule.kind, WeekSchedule.week_start],
         set_={"lessons": stmt.excluded.lessons, "updated_at": stmt.excluded.updated_at},
@@ -199,3 +206,50 @@ async def _fetch_group(group: str, session: bool) -> list[Lesson]:
 
 async def _fetch_teacher(teacher_id: str) -> list[Lesson]:
     return parse_teacher(await fetch_teacher(teacher_id))
+
+
+def _upcoming(lessons: list[Lesson], today: date) -> list[Lesson]:
+    return [
+        lesson.model_copy(
+            update={
+                "weekday": None,
+                "date_from": None,
+                "date_to": None,
+                "rooms": sorted(lesson.rooms),
+                "groups": sorted(lesson.groups),
+            }
+        )
+        for lesson in lessons
+        if lesson.date_lesson and lesson.date_lesson >= today
+    ]
+
+
+async def refresh_schedule(
+    db: AsyncSession, owner: str, today: date
+) -> tuple[list[Lesson], list[Lesson]]:
+    if is_teacher(owner):
+        kind = ScheduleKind.TEACHER
+        lessons = await _fetch_teacher(owner)
+    else:
+        kind = ScheduleKind.STUDENT
+        lessons = await _fetch_group(owner, False)
+    weeks = _weeks(today, today + WEEK)
+    await _save_subjects(db, owner, {kind: _subject_names(lessons)}, merge=True)
+    cached = await _load_weeks(db, owner, kind, weeks)
+    removed: list[Lesson] = []
+    added: list[Lesson] = []
+    for week in weeks:
+        current = expand(lessons, week, week + timedelta(days=6))
+        if current == cached.get(week):
+            continue
+        await _save_week(db, owner, kind, week, current, replace=True)
+        if week not in cached:
+            continue
+        remaining = _upcoming(cached[week], today)
+        for lesson in _upcoming(current, today):
+            if lesson in remaining:
+                remaining.remove(lesson)
+            else:
+                added.append(lesson)
+        removed.extend(remaining)
+    return removed, added

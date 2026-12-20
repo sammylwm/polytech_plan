@@ -42,7 +42,7 @@ def render_profile(user: UserResponse) -> InputRichMessage:
             InputRichBlockParagraph(text=f"🎓 Группа: {user.group}"),
             InputRichBlockParagraph(
                 text=(
-                    f"⏰ Уведомления включены: ежедневно в {user.reminder_time:%H:%M} по Москве."
+                    f"⏰ Расписание в {user.reminder_time:%H:%M} по Москве, кроме воскресенья. Изменения проверяем ежедневно в 06:00."
                     if user.reminder_enabled
                     else "🔕 Напоминания отключены."
                 )

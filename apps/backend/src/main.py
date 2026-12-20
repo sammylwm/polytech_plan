@@ -14,7 +14,7 @@ from lib.alerts import report
 from routers import router
 from routers.auth.page import router as login_page_router
 from routers.oauth import view as oauth
-from scheduler import get_reminders
+from scheduler import check_schedules, get_reminders
 from settings.config import settings
 
 
@@ -40,6 +40,15 @@ async def lifespan(app: FastAPI):
         max_instances=1,
         coalesce=True,
         misfire_grace_time=30,
+    )
+    scheduler.add_job(
+        check_schedules,
+        CronTrigger(hour=6, minute=0, timezone="Europe/Moscow"),
+        args=[redis],
+        id="schedule_changes",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=3600,
     )
     scheduler.start()
     app.state.scheduler = scheduler

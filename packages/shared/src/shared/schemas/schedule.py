@@ -53,3 +53,12 @@ class Lesson(BaseModel):
 
 class ScheduleResponse(BaseModel):
     lessons: list[Lesson]
+
+
+SCHEDULE_CHANGES = "tg:schedule_changes"
+
+
+class ScheduleChanges(BaseModel):
+    recipients: list[int]
+    removed: list[Lesson]
+    added: list[Lesson]

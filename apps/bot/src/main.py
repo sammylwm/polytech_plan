@@ -17,6 +17,7 @@ from error import on_error
 from handlers import router
 from midleware import ApiMiddleware
 from reminders import consume_reminders
+from schedule_changes import consume_changes
 from settings.config import settings
 
 dp = Dispatcher()
@@ -65,6 +66,7 @@ async def main() -> None:
         await bot.send_message(chat_id=8364931329, text="Бот успешно запущен")
         async with asyncio.TaskGroup() as tasks:
             broadcasts = tasks.create_task(consume_broadcasts(redis, bot))
+            changes = tasks.create_task(consume_changes(redis, bot))
             worker = tasks.create_task(
                 consume_reminders(redis, bot, ScheduleApi(api_client))
             )
@@ -73,6 +75,7 @@ async def main() -> None:
             finally:
                 worker.cancel()
                 broadcasts.cancel()
+                changes.cancel()
 
 
 if __name__ == "__main__":
