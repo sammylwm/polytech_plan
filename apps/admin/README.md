@@ -4,13 +4,13 @@
 
 ## Настройка
 
-1. Создай отдельного бота через @BotFather. Скопируй `apps/admin/src/settings/template.env` в соседний `.env`. Заполни `APP__APP__TOKEN`, числовой `APP__APP__OWNER_ID`, `APP__APP__PUBLIC_URL` (например, `https://lednevs.ru/monitor/`) и `APP__CORE__REDIS_PASSWORD` для того же Redis, что у API. Адреса API и Redis в Compose задаются автоматически.
+1. Создай отдельного бота через @BotFather. Скопируй `apps/admin/src/settings/template.env` в соседний `.env`. Заполни `APP__APP__TOKEN`, числовой `APP__APP__OWNER_ID`, `APP__APP__PUBLIC_URL` (например, `https://monitor.example.org/monitor/`) и `APP__CORE__REDIS_PASSWORD` для того же Redis, что у API. Адреса API и Redis в Compose задаются автоматически.
 2. Создай отдельный секрет командой `openssl rand -hex 32`. Укажи одно и то же значение в `APP__CORE__API_SECRET` у monitor и `APP__CORE__ADMIN__API_SECRET` в `apps/backend/src/settings/envs/.env`. Без секрета длиной от 32 символов backend отклоняет административные запросы. Отключи debug на публичном API.
-3. В HTTPS-блоке Nginx для `lednevs.ru` добавь маршруты ниже. Завершающий слеш в `proxy_pass` убирает префикс `/monitor/` перед передачей запроса сервису. Через публичный домен основного API закрой доступ к `/api/admin/` с помощью `location ^~ /api/admin/ { return 404; }`. Сервис обращается к API по внутренней сети.
+3. В HTTPS-блоке Nginx для `monitor.example.org` добавь маршруты ниже. Завершающий слеш в `proxy_pass` убирает префикс `/monitor/` перед передачей запроса сервису. Через публичный домен основного API закрой доступ к `/api/admin/` с помощью `location ^~ /api/admin/ { return 404; }`. Сервис обращается к API по внутренней сети.
 
 ```nginx
 location = /monitor {
-    return 308 https://lednevs.ru/monitor/;
+    return 308 https://monitor.example.org/monitor/;
 }
 
 location ^~ /monitor/ {
@@ -22,7 +22,7 @@ location ^~ /monitor/ {
 ```
 
 4. Проверь конфигурацию командой `sudo nginx -t` и примени её через `sudo systemctl reload nginx`. После настройки запусти CI/CD для `main` в GitHub Actions или дождись следующего push в `main`. GitHub собирает и публикует образ `-monitor` в GHCR. Если на сервере есть непустой `apps/admin/src/settings/.env`, деплой включает профиль `monitor`, скачивает образ и запускает его с `--no-build`. Проверь состояние командой `docker compose --profile monitor ps monitor`.
-5. Проверь, что `https://lednevs.ru/monitor/` возвращает HTTP 200, а `https://lednevs.ru/monitor/api/counts` без авторизации возвращает HTTP 403. В личном чате нового бота вызови `/start` и нажми «Открыть мониторинг». Команда `/admin` повторяет кнопку, `/status` запрашивает число записей. Каждая операция в Mini App проверяет подпись Telegram, ID владельца и возраст initData. Через 15 минут открой приложение заново.
+5. Проверь, что `https://monitor.example.org/monitor/` возвращает HTTP 200, а `https://monitor.example.org/monitor/api/counts` без авторизации возвращает HTTP 403. В личном чате нового бота вызови `/start` и нажми «Открыть мониторинг». Команда `/admin` повторяет кнопку, `/status` запрашивает число записей. Каждая операция в Mini App проверяет подпись Telegram, ID владельца и возраст initData. Через 15 минут открой приложение заново.
 
 ## Данные и ошибки
 
