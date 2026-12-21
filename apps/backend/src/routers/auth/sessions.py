@@ -129,6 +129,7 @@ async def submit_login(db: AsyncSession, data: LoginSubmit) -> LoginStatus:
         user = User(tg_uid=user_id, group=result.group, fio=result.fio)
         db.add(user)
     else:
+        user.is_guest = False
         user.group = result.group
         user.fio = result.fio
     session.status = "ready"

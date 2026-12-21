@@ -39,6 +39,7 @@ class Row(BaseModel):
 class UserRow(Row):
     tg_uid: StrictInt = Field(gt=0, lt=2**52)
     group: Name
+    is_guest: StrictBool = False
     reminder_enabled: StrictBool
     reminder_time: time
     fio: str

@@ -20,8 +20,9 @@ from aiogram.types import (
     TelegramObject,
 )
 from pydantic import ValidationError
-from shared.api import AppApiError, DeadlineApi
+from shared.api import AppApiError, DeadlineApi, UserApi
 from shared.schemas.deadline import DeadlineCreate, DeadlineParse
+from shared.status import GUEST_FORBIDDEN
 
 router = Router()
 MAX_FILES = 5
@@ -78,25 +79,34 @@ router.callback_query.outer_middleware(middleware)
 
 
 @router.message(Command("deadline"), StateFilter(None, AddDeadline))
-async def command_deadline(ms: Message, state: FSMContext) -> None:
+async def command_deadline(ms: Message, state: FSMContext, user_api: UserApi) -> None:
     """Добавить дедлайн
 
     Отправь задание, например «Сдать лабораторную по физике до пятницы». Преподавателю нужно указать одну группу. Можно приложить до пяти фото или документов. Проверь данные и подтверди сохранение.
     """
-    await start_deadline(ms, state, session=False)
+    await start_deadline(ms, state, user_api, session=False)
 
 
 @router.message(Command("session_add"), StateFilter(None, AddDeadline))
-async def command_session_add(ms: Message, state: FSMContext) -> None:
+async def command_session_add(
+    ms: Message, state: FSMContext, user_api: UserApi
+) -> None:
     """Добавить дедлайн на сессию
 
     Укажи предмет сессии и задание. Можно приложить до пяти фото или документов. Без даты используется ближайшее занятие сессии по предмету.
     """
-    await start_deadline(ms, state, session=True)
+    await start_deadline(ms, state, user_api, session=True)
 
 
-async def start_deadline(ms: Message, state: FSMContext, *, session: bool) -> None:
+async def start_deadline(
+    ms: Message, state: FSMContext, user_api: UserApi, *, session: bool
+) -> None:
     await state.clear()
+    if not ms.from_user:
+        return
+    if (await user_api.get_user(ms.from_user.id)).is_guest:
+        await ms.answer(GUEST_FORBIDDEN.detail)
+        return
     await state.set_state(AddDeadline.collecting)
     await state.update_data(session=session)
     intro = (

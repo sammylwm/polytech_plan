@@ -53,6 +53,26 @@ class TeacherDeadlines(unittest.IsolatedAsyncioTestCase):
             )
         )
 
+    async def test_guest_deadlines(self) -> None:
+        self.user.group = "221-361"
+        self.user.is_guest = True
+        self.db.scalars.return_value = []
+        dates = {"start": TASK["date"], "end": TASK["date"]}
+        for flag in (True, False):
+            result = await self.client.get("", params={**dates, "session": flag})
+            self.assertEqual(result.status_code, 200)
+        for response in (
+            await self.client.get("", params={**dates, "deletable_only": True}),
+            await self.client.post("parse/", json={"text": "Физика"}),
+            await self.client.post("", json=TASK),
+            await self.client.post("", json={**TASK, "session": True}),
+            await self.client.delete("1/"),
+        ):
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(response.json()["name"], "GUEST_FORBIDDEN")
+        self.ai.assert_not_awaited()
+        self.db.commit.assert_not_awaited()
+
     async def test_session(self) -> None:
         self.user.group = "221-361"
         response = await self.client.post(

@@ -10,6 +10,7 @@ from shared.schemas.auth import (
     LoginStatus,
     LoginSubmit,
 )
+from shared.schemas.user import GuestRequest, UserResponse
 from shared.status import (
     BOT_FORBIDDEN,
     FIO_NOT_FOUND,
@@ -19,10 +20,11 @@ from shared.status import (
     LK_UNAVAILABLE,
     LOGIN_NOT_FOUND,
     TOO_MANY_ATTEMPTS,
+    USER_ALREADY_EXISTS,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.models import db_helper
+from core.models import User, db_helper
 from lib.deps import require_bot
 
 from . import crud, sessions
@@ -36,6 +38,16 @@ Db = Annotated[AsyncSession, Depends(db_helper.session_getter)]
 )
 async def check_login_with_password(data: AuthInLk) -> AuthResponse:
     return await crud.check_login_with_passord_crud(**data.model_dump())
+
+
+@router.post(
+    "/guest/",
+    dependencies=[Depends(require_bot)],
+    response_model=UserResponse,
+    responses=build_responses(BOT_FORBIDDEN, USER_ALREADY_EXISTS),
+)
+async def login_guest(data: GuestRequest, db: Db) -> User:
+    return await crud.login_guest(db, data)
 
 
 @router.post(

@@ -44,9 +44,27 @@ class DeadlineTests(unittest.IsolatedAsyncioTestCase):
             self.dp.update.outer_middleware.unregister,
             self.dp.update.outer_middleware[-1],
         )
+        self.guest = False
         self.results = []
 
     def respond(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/auth/guest/":
+            self.assertEqual(request.method, "POST")
+            self.assertIn("x-bot-secret", request.headers)
+            body = json.loads(request.content)
+            self.requests.append(body)
+            self.guest = True
+            return httpx.Response(
+                200,
+                json={
+                    **body,
+                    "id": 1,
+                    "fio": "Гость",
+                    "is_guest": True,
+                    "reminder_enabled": True,
+                    "reminder_time": "08:00",
+                },
+            )
         if request.method == "GET":
             self.assertEqual(request.content, b"")
             if request.url.path == "/api/schedule/":
@@ -59,6 +77,7 @@ class DeadlineTests(unittest.IsolatedAsyncioTestCase):
                         "tg_uid": 42,
                         "group": "221-361",
                         "fio": "Тест",
+                        "is_guest": self.guest,
                         "reminder_enabled": True,
                         "reminder_time": "08:00",
                     },
@@ -128,6 +147,25 @@ class DeadlineTests(unittest.IsolatedAsyncioTestCase):
         blocks = self.telegram.call_args.args[0].rich_message.blocks
         self.assertEqual(blocks[2].text, DRAFT["homework"])
         return [b.callback_data for b in blocks[-1].buttons]
+
+    async def test_guest_mode(self) -> None:
+        await self.send(text="/guest")
+        await self.send(text="12345")
+        self.assertIn("формат", self.telegram.call_args.args[0].text)
+        self.assertFalse(self.requests)
+        await self.send(text="221-361")
+        self.assertEqual(self.requests, [{"tg_uid": 42, "group": "221-361"}])
+        self.assertIn("Гостевой режим", self.telegram.call_args.args[0].text)
+        for command in ("/deadline", "/session_add"):
+            await self.send(text=command)
+            self.assertIn("/login", self.telegram.call_args.args[0].text)
+        await self.send(text="/all_deadlines")
+        self.assertEqual(self.requests[-1]["tg_uid"], "42")
+        await self.send(text="/guest 222-1234")
+        self.assertEqual(self.requests[-1]["group"], "222-1234")
+        with patch("handlers.auth.start_web_login") as login:
+            await self.send(text="/login")
+            login.assert_awaited_once()
 
     async def test_help_during_deadline_input(self) -> None:
         await self.send(text="/deadline")

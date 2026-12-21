@@ -1,8 +1,17 @@
 import httpx
 from bs4 import BeautifulSoup
 from shared.schemas.auth import AuthResponse
-from shared.status import FIO_NOT_FOUND, GROUP_NOT_FOUND, INVALID_CREDENTIALS
+from shared.schemas.user import GuestRequest
+from shared.status import (
+    FIO_NOT_FOUND,
+    GROUP_NOT_FOUND,
+    INVALID_CREDENTIALS,
+    USER_ALREADY_EXISTS,
+)
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.models import User
 from lib.options import options
 
 BASE_URL = "https://old-e.mospolytech.ru/index.php"
@@ -48,3 +57,20 @@ async def check_login_with_passord_crud(login: str, password: str) -> AuthRespon
             group_link = group_link.get_text(strip=True)
 
         return AuthResponse(fio=full_name.get_text(), group=group_link)
+
+
+async def login_guest(db: AsyncSession, data: GuestRequest) -> User:
+    stmt = insert(User).values(
+        tg_uid=data.tg_uid, group=data.group, fio="Гость", is_guest=True
+    )
+    user = await db.scalar(
+        stmt.on_conflict_do_update(
+            index_elements=[User.tg_uid],
+            set_={"group": data.group},
+            where=User.is_guest.is_(True),
+        ).returning(User)
+    )
+    if user is None:
+        raise USER_ALREADY_EXISTS
+    await db.commit()
+    return user

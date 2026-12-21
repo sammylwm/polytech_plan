@@ -8,6 +8,7 @@ from shared.schemas.auth import (
     LoginStatus,
     LoginSubmit,
 )
+from shared.schemas.user import GuestRequest, UserResponse
 
 from .api import ApiClient, BaseApi
 
@@ -21,6 +22,15 @@ class AuthApi(BaseApi):
 
     async def check_data(self, body: AuthInLk) -> AuthResponse:
         return await self.request("POST", "/", response_model=AuthResponse, json=body)
+
+    async def login_guest(self, body: GuestRequest) -> UserResponse:
+        return await self.request(
+            "POST",
+            "/guest/",
+            response_model=UserResponse,
+            headers={"x-bot-secret": self._bot_secret.get_secret_value()},
+            json=body,
+        )
 
     async def create_session(self, body: LoginCreate) -> LoginLink:
         return await self.request(

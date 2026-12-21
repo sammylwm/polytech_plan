@@ -2,7 +2,12 @@ from datetime import time
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from shared.lib import GROUP_PATTERN
+from shared.lib import GROUP_PATTERN, STUDENT_GROUP
+
+
+class GuestRequest(BaseModel):
+    tg_uid: int = Field(gt=0)
+    group: str = Field(pattern=rf"^{STUDENT_GROUP}$")
 
 
 class UserRemindersRequest(BaseModel):
@@ -20,5 +25,6 @@ class UserRequest(BaseModel):
 
 class UserResponse(UserRequest):
     id: int
+    is_guest: bool = False
     reminder_enabled: bool
     reminder_time: time

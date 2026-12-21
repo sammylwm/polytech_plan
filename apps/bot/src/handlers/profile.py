@@ -38,7 +38,11 @@ def render_profile(user: UserResponse) -> InputRichMessage:
     return InputRichMessage(
         blocks=[
             InputRichBlockSectionHeading(text="👤 Твой профиль", size=1),
-            InputRichBlockParagraph(text=f"Имя: {user.fio}"),
+            InputRichBlockParagraph(
+                text="Гостевой режим. Смена группы - /guest"
+                if user.is_guest
+                else f"Имя: {user.fio}"
+            ),
             InputRichBlockParagraph(text=f"🎓 Группа: {user.group}"),
             InputRichBlockParagraph(
                 text=(

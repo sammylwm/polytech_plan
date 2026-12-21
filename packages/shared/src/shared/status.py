@@ -63,6 +63,12 @@ LK_UNAVAILABLE = AppHTTPException(
     name="LK_UNAVAILABLE",
 )
 
+GUEST_FORBIDDEN = AppHTTPException(
+    status_code=HTTPStatus.FORBIDDEN,
+    detail="Гостям доступен только просмотр дедлайнов. Для управления войди через /login.",
+    name="GUEST_FORBIDDEN",
+)
+
 BOT_FORBIDDEN = AppHTTPException(
     status_code=HTTPStatus.FORBIDDEN,
     detail="Неверный секрет бота",
@@ -174,6 +180,7 @@ ALL_ERRORS: tuple[AppHTTPException, ...] = (
     TOO_MANY_ATTEMPTS,
     LK_UNAVAILABLE,
     BOT_FORBIDDEN,
+    GUEST_FORBIDDEN,
     END_AFTER_START,
     DEADLINE_GROUP_REQUIRED,
     SUBJECT_REQUIRED,
