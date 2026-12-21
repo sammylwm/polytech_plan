@@ -27,7 +27,8 @@ class PostgresTests(unittest.IsolatedAsyncioTestCase):
                 "id": 42,
                 "group": "123-456",
                 "tg_uid": 42,
-                "fio": "Тест",
+                "fio": "Гость",
+                "is_guest": True,
                 "reminder_time": "08:00:00",
                 "reminder_enabled": True,
             }
@@ -61,7 +62,9 @@ class PostgresTests(unittest.IsolatedAsyncioTestCase):
                 data = {"table": table, "rows": [row], "version": 1}
                 r = await client.post("/api/admin/import/", json=data)
                 assert r.status_code == 200, r.text
-                assert (await client.get(f"/api/admin/export/{table}/")).json() == data
+                self.assertEqual(
+                    (await client.get(f"/api/admin/export/{table}/")).json(), data
+                )
                 assert (await client.get(f"/api/admin/rows/{table}/?q=123-456")).json()[
                     "rows"
                 ] == [row]
@@ -81,6 +84,7 @@ class PostgresTests(unittest.IsolatedAsyncioTestCase):
                 session.add(user)
                 await session.commit()
                 assert user.id > 42
+                self.assertIs(user.is_guest, False)
             self.assertEqual(
                 (await client.get("/api/admin/audience/")).json(),
                 {"recipients": [42, 43]},
