@@ -7,11 +7,11 @@ services:
     env_file:
       - ./apps/backend/src/settings/envs/.env
     environment:
-      APP__CORE__DATABASE__HOST: db
       APP__CORE__REDIS__HOST: redis
     networks:
       - default
       - shared
+      - postgres
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -21,29 +21,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-
-  db:
-    image: docker.io/library/postgres:17
-    restart: unless-stopped
-    env_file:
-      - ./apps/backend/src/settings/envs/.env
-    ports:
-      - "127.0.0.1:5432:5432"
-    entrypoint:
-      - sh
-      - -c
-      - |
-        export POSTGRES_USER="$$APP__CORE__DATABASE__USER"
-        export POSTGRES_PASSWORD="$$APP__CORE__DATABASE__PASSWORD"
-        export POSTGRES_DB="$$APP__CORE__DATABASE__DATABASE"
-        exec docker-entrypoint.sh postgres
-    volumes:
-      - polytech_plan:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${APP__CORE__DATABASE__USER} -d $${APP__CORE__DATABASE__DATABASE}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
 
   redis:
     image: docker.io/library/redis:7.4-alpine
@@ -73,6 +50,8 @@ volumes:
   redis-data:
 
 networks:
+  postgres:
+    name: postgres
   shared:
     name: poly-shared
   default:

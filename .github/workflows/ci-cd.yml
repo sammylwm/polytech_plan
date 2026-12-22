@@ -16,7 +16,7 @@ jobs:
       contents: read
       packages: write
     env:
-      COMPOSE_FILE: compose.yaml:compose.ghcr.yaml
+      COMPOSE_FILE: compose.yaml:compose.ghcr.yaml:compose.ci.yaml
       IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     outputs:
       image_tag: ${{ env.IMAGE_TAG }}
@@ -35,13 +35,13 @@ jobs:
         run: |
           uv lock --check
           sources=(apps/admin/src apps/admin/tests apps/backend/tests/test_monitor.py apps/backend/tests/monitor_postgres.py apps/backend/src apps/bot/src apps/bot/tests apps/mcp/src apps/mcp/tests packages/shared/src)
-          uvx ruff@0.17.6 check "${sources[@]}"
-          uvx ruff@0.17.6 format --check "${sources[@]}"
+          RUFF_CACHE_DIR="${RUFF_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/ruff}" uvx ruff@0.17.6 check "${sources[@]}"
+          RUFF_CACHE_DIR="${RUFF_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/ruff}" uvx ruff@0.17.6 format --check "${sources[@]}"
 
       - name: Validate Compose and build services
         run: |
           cp apps/backend/src/settings/envs/{template.env,.env}
-          sed -i -E 's/^(APP__CORE__DATABASE__(USER|DATABASE|PASSWORD))=.*/\1=monitor_test/' apps/backend/src/settings/envs/.env
+          docker network create postgres
           cp apps/bot/src/settings/{template.env,.env}
           export IMAGE_PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "IMAGE_PREFIX=$IMAGE_PREFIX" >> "$GITHUB_ENV"

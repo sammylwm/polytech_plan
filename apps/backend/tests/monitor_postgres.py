@@ -11,8 +11,8 @@ from settings.config import settings
 
 class PostgresTests(unittest.IsolatedAsyncioTestCase):
     async def test_roundtrip(self) -> None:
-        self.assertEqual(settings.core.database.database, "monitor_test")
-        self.assertEqual(settings.core.database.host, "db")
+        self.assertEqual(db_helper.engine.url.database, "monitor_test")
+        self.assertEqual(db_helper.engine.url.host, "db")
         self.addAsyncCleanup(db_helper.dispose)
         with patch.object(settings.core.admin, "api_secret", SecretStr("x" * 32)):
             await self.check_transfers()

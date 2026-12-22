@@ -1,0 +1,18 @@
+services:
+  api:
+    environment:
+      APP__CORE__DATABASE__URL: postgresql+asyncpg://monitor_test:monitor_test@db:5432/monitor_test
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: monitor_test
+      POSTGRES_PASSWORD: monitor_test
+      POSTGRES_DB: monitor_test
+    networks:
+      - postgres
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "monitor_test", "-d", "monitor_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
