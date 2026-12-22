@@ -1,5 +1,5 @@
 from shared.api.api import BaseApi
-from shared.schemas.admin import Audience, Table
+from shared.schemas.admin import Audience, Backup, Table
 
 
 class AdminApi(BaseApi):
@@ -15,6 +15,9 @@ class AdminApi(BaseApi):
 
     async def export(self, table: Table) -> dict:
         return await self.request("GET", f"export/{table}/")
+
+    async def backup(self) -> Backup:
+        return await self.request("GET", "export/all/", response_model=Backup)
 
     async def restore(self, body: bytes) -> dict[str, int]:
         return await self.request("POST", "import/", content=body)

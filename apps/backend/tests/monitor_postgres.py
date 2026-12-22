@@ -22,6 +22,7 @@ class PostgresTests(unittest.IsolatedAsyncioTestCase):
             transport=httpx.ASGITransport(app=app), base_url="https://test"
         ) as client:
             assert (await client.get("/api/admin/counts/")).status_code == 403
+            assert (await client.get("/api/admin/export/all/")).status_code == 403
             client.headers["X-Admin-Secret"] = "x" * 32
             u = {
                 "id": 42,
@@ -68,6 +69,30 @@ class PostgresTests(unittest.IsolatedAsyncioTestCase):
                 assert (await client.get(f"/api/admin/rows/{table}/?q=123-456")).json()[
                     "rows"
                 ] == [row]
+
+            backup = (await client.get("/api/admin/export/all/")).json()
+            tables = {item["table"]: item for item in backup["tables"]}
+            self.assertEqual(
+                set(tables), {"users", "deadlines", "owner_subjects", "week_schedules"}
+            )
+            for table, item in tables.items():
+                self.assertEqual(
+                    (await client.get(f"/api/admin/export/{table}/")).json(), item
+                )
+            tables["deadlines"]["rows"][0]["id"] = 142
+            for table in ("users", "owner_subjects"):
+                tables[table]["rows"] = []
+            result = await client.post("/api/admin/import/", json=backup)
+            self.assertEqual(result.status_code, 409)
+            self.assertEqual(
+                (await client.get("/api/admin/counts/")).json()["deadlines"], 1
+            )
+            tables["week_schedules"]["rows"] = []
+            result = await client.post("/api/admin/import/", json=backup)
+            self.assertEqual(result.json(), {"added": 1})
+            self.assertEqual(
+                (await client.get("/api/admin/counts/")).json()["deadlines"], 2
+            )
 
             r = await client.post(
                 "/api/admin/import/",

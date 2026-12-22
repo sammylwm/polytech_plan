@@ -22,11 +22,11 @@
 </main>
 <section id="log" hidden><h2>Последние ошибки</h2><div id="events"></div></section>
 <section id="files" hidden>
-<article><h2>Экспорт JSON</h2><p>Все записи таблицы придут в личный чат. Файл может содержать персональные данные.</p>
-<select aria-label="Таблица"></select><button class="accent" id="export">Отправить файл в Telegram</button></article>
-<article><h2>Импорт JSON</h2><p>До 10 000 записей и 8 МиБ. При совпадении ID или уникальных полей весь импорт отменится.</p>
+<article><h2>Экспорт JSON</h2><p>Ежедневно в 03:00 МСК бот присылает общий бэкап в личный чат. Здесь можно запросить копию в любое время. Файл может содержать персональные данные.</p>
+<select aria-label="Таблица"><option value="all">Общий бэкап · все 4 таблицы</option></select><button class="accent" id="export">Отправить файл в Telegram</button></article>
+<article><h2>Импорт JSON</h2><p>Выбери общий бэкап или файл одной таблицы. До 10 000 записей и 8 МиБ на таблицу. При совпадении ID или уникальных полей весь импорт отменится.</p>
 <input id="file" type="file" accept=".json,application/json">
-<div id="preview" hidden><h3></h3>Первая запись<pre></pre><button class="accent" id="confirm">Подтвердить импорт</button><button id="cancel">Отмена</button></div>
+<div id="preview" hidden><h3></h3><span id="sample-label"></span><pre></pre><button class="accent" id="confirm">Подтвердить импорт</button><button id="cancel">Отмена</button></div>
 </article></section>
 <section id="mail" hidden>
 <article><h2>Сообщение всем</h2>

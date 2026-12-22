@@ -119,10 +119,12 @@ $('#export').onclick = () => action(async () => {
 $('#file').onchange = () => action(async () => {
   const file=$('#file').files[0]
   reset()
-  if (!file || file.size>8388608) throw Error('Выбери JSON до 8 МиБ')
+  if (!file || file.size>33555456) throw Error('Выбери JSON общего бэкапа или одной таблицы')
   const data=await api('preview','POST',file)
   ticket=data.ticket
-  $('#preview h3').textContent=names[data.table]+' · записей для добавления - '+data.count
+  const all = data.table === 'all'
+  $('#sample-label').textContent = all ? 'Количество записей по таблицам' : 'Первая запись'
+  $('#preview h3').textContent=(all ? 'Общий бэкап' : names[data.table])+' · записей для добавления - '+data.count
   $('pre').textContent=JSON.stringify(data.sample,null,2)
   $('#preview').hidden=false
   notice('Подтверждение действует 2 минуты')

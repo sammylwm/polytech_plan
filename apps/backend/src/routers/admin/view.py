@@ -4,7 +4,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from pydantic import ValidationError
 from shared.lib import AppHTTPException, build_responses
-from shared.schemas.admin import MAX_BYTES, Audience, Table, Transfer
+from shared.schemas.admin import (
+    MAX_BACKUP_BYTES,
+    MAX_BYTES,
+    TRANSFER_FILE,
+    Audience,
+    Backup,
+    Table,
+    Transfer,
+)
 from shared.status import BOT_FORBIDDEN
 
 from lib.deps import SessionDep
@@ -46,6 +54,11 @@ async def records(
     return await crud.read_rows(session, table, page, q)
 
 
+@router.get("/export/all/", responses=build_responses(crud.TOO_LARGE))
+async def backup(session: SessionDep) -> Backup:
+    return await crud.export_backup(session)
+
+
 @router.get("/export/{table}/", responses=build_responses(crud.TOO_LARGE))
 async def export(session: SessionDep, table: Table) -> Transfer:
     return await crud.export_rows(session, table)
@@ -55,13 +68,15 @@ async def export(session: SessionDep, table: Table) -> Transfer:
 async def restore(session: SessionDep, request: Request) -> dict[str, int]:
     body = bytearray()
     async for chunk in request.stream():
-        if len(body) + len(chunk) > MAX_BYTES:
+        if len(body) + len(chunk) > MAX_BACKUP_BYTES:
             raise crud.TOO_LARGE.fresh()
         body.extend(chunk)
     try:
-        data = Transfer.model_validate_json(body, strict=True)
+        data = TRANSFER_FILE.validate_json(body, strict=True)
     except (ValidationError, AppHTTPException):
         raise AppHTTPException(422, "Некорректный файл", "INVALID_TRANSFER") from None
+    if isinstance(data, Transfer) and len(body) > MAX_BYTES:
+        raise crud.TOO_LARGE.fresh()
     return {"added": await crud.import_rows(session, data)}
 
 

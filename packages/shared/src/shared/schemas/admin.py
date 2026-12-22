@@ -9,6 +9,7 @@ from pydantic import (
     Field,
     StrictBool,
     StrictInt,
+    TypeAdapter,
     model_validator,
 )
 
@@ -92,6 +93,32 @@ class Transfer(BaseModel):
         if len({row.id for row in self.rows}) != len(self.rows):
             raise ValueError("Повторяющийся ID")
         return self
+
+
+MAX_BACKUP_BYTES = len(Table) * MAX_BYTES + 1024
+
+
+class Backup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: Literal[1]
+    tables: list[Transfer] = Field(min_length=len(Table), max_length=len(Table))
+
+    @model_validator(mode="after")
+    def check_tables(self) -> "Backup":
+        if {item.table for item in self.tables} != set(Table):
+            raise ValueError("Нужны все таблицы без повторов")
+        if any(
+            len(item.model_dump_json().encode()) > MAX_BYTES for item in self.tables
+        ):
+            raise ValueError("Превышен размер таблицы")
+        return self
+
+    @property
+    def count(self) -> int:
+        return sum(len(item.rows) for item in self.tables)
+
+
+TRANSFER_FILE = TypeAdapter(Transfer | Backup)
 
 
 BROADCAST = "tg:broadcast"

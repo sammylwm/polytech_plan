@@ -1,5 +1,13 @@
 from shared.lib import AppHTTPException
-from shared.schemas.admin import MAX_BYTES, MAX_ROWS, PAGE_SIZE, ROWS, Table, Transfer
+from shared.schemas.admin import (
+    MAX_BYTES,
+    MAX_ROWS,
+    PAGE_SIZE,
+    ROWS,
+    Backup,
+    Table,
+    Transfer,
+)
 from sqlalchemy import String, cast, func, insert, or_, select, text
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -72,35 +80,48 @@ async def export_rows(session: AsyncSession, table: Table) -> Transfer:
     return result
 
 
-async def import_rows(session: AsyncSession, data: Transfer) -> int:
-    if not data.rows:
-        return 0
+async def export_backup(session: AsyncSession) -> Backup:
+    async with session.begin():
+        await session.execute(
+            text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        )
+        return Backup(
+            version=1, tables=[await export_rows(session, table) for table in Table]
+        )
+
+
+async def import_rows(session: AsyncSession, data: Transfer | Backup) -> int:
+    transfers = data.tables if isinstance(data, Backup) else [data]
+    try:
+        async with session.begin():
+            for item in sorted(transfers, key=lambda item: item.table):
+                if item.rows:
+                    await insert_rows(session, item)
+    except (IntegrityError, DataError):
+        raise CONFLICT.fresh() from None
+    return sum(len(item.rows) for item in transfers)
+
+
+async def insert_rows(session: AsyncSession, data: Transfer) -> None:
     model = MODELS[data.table]
     rows = [row.model_dump() for row in data.rows]
     if data.table == Table.WEEKS:
         for record, row in zip(rows, data.rows, strict=True):
             record["lessons"] = row.model_dump(mode="json")["lessons"]
-    try:
-        async with session.begin():
-            await session.execute(
-                text(f"LOCK TABLE {data.table.value} IN SHARE ROW EXCLUSIVE MODE")
-            )
-            await session.execute(
-                insert(model).execution_options(render_nulls=True), rows
-            )
-            await session.execute(
-                text("""
-                WITH seq AS (SELECT pg_get_serial_sequence(:table, 'id')::regclass AS name)
-                SELECT setval(name, greatest(nextval(name), :highest)) FROM seq
-            """),
-                {
-                    "table": data.table.value,
-                    "highest": max(row.id for row in data.rows),
-                },
-            )
-    except (IntegrityError, DataError):
-        raise CONFLICT.fresh() from None
-    return len(rows)
+    await session.execute(
+        text(f"LOCK TABLE {data.table.value} IN SHARE ROW EXCLUSIVE MODE")
+    )
+    await session.execute(insert(model).execution_options(render_nulls=True), rows)
+    await session.execute(
+        text("""
+        WITH seq AS (SELECT pg_get_serial_sequence(:table, 'id')::regclass AS name)
+        SELECT setval(name, greatest(nextval(name), :highest)) FROM seq
+    """),
+        {
+            "table": data.table.value,
+            "highest": max(row.id for row in data.rows),
+        },
+    )
 
 
 async def recipients(session: AsyncSession) -> list[int]:

@@ -32,14 +32,18 @@ from shared.lib import AppHTTPException
 from shared.schemas.admin import (
     BROADCAST,
     BROADCAST_STATUS,
+    MAX_BACKUP_BYTES,
     MAX_BYTES,
     STREAM,
+    TRANSFER_FILE,
+    Backup,
     Broadcast,
     Table,
     Transfer,
 )
 
 from alerts import event, notify
+from backups import schedule_backups, send_backup
 from core.api import AdminApi
 from handlers import make_router
 from settings.config import Settings
@@ -81,10 +85,12 @@ def create_app(config: Settings) -> FastAPI:
                     bot, api=api, handle_signals=False, close_bot_session=False
                 )
             )
+            backups = tasks.create_task(schedule_backups(redis, api, bot, owner))
             alerts = tasks.create_task(notify(redis, bot, owner))
             try:
                 yield
             finally:
+                backups.cancel()
                 alerts.cancel()
                 polling.cancel()
 
@@ -157,6 +163,10 @@ def create_app(config: Settings) -> FastAPI:
     ) -> dict:
         return await app.state.api.rows(table, page, q)
 
+    @router.post("/export/all")
+    async def backup() -> dict:
+        return {"sent": await send_backup(app.state.api, app.state.bot, owner)}
+
     @router.post("/export/{table}")
     async def export(table: Table) -> dict:
         data = Transfer.model_validate(await app.state.api.export(table))
@@ -170,14 +180,24 @@ def create_app(config: Settings) -> FastAPI:
     async def preview(request: Request) -> dict:
         body = bytearray()
         async for part in request.stream():
-            if len(body) + len(part) > MAX_BYTES:
-                raise HTTPException(413, "Файл больше 8 МиБ")
+            if len(body) + len(part) > MAX_BACKUP_BYTES:
+                raise HTTPException(413, "Превышен размер общего бэкапа")
             body.extend(part)
         try:
-            transfer = Transfer.model_validate_json(body, strict=True)
+            transfer = TRANSFER_FILE.validate_json(body, strict=True)
         except (ValueError, AppHTTPException):
             raise HTTPException(422, "Проверь формат JSON и поля записей") from None
-        if not transfer.rows:
+        if isinstance(transfer, Backup):
+            count = transfer.count
+            table = "all"
+            sample = {item.table: len(item.rows) for item in transfer.tables}
+        else:
+            if len(body) > MAX_BYTES:
+                raise HTTPException(413, "Файл таблицы больше 8 МиБ")
+            count = len(transfer.rows)
+            table = transfer.table
+            sample = transfer.rows[0].model_dump(mode="json") if count else {}
+        if not count:
             raise HTTPException(422, "Нет записей для импорта")
         ticket = secrets.token_urlsafe(32)
         pending.clear()
@@ -185,9 +205,9 @@ def create_app(config: Settings) -> FastAPI:
         asyncio.get_running_loop().call_later(120, pending.pop, ticket, None)
         return {
             "ticket": ticket,
-            "table": transfer.table,
-            "count": len(transfer.rows),
-            "sample": transfer.rows[0].model_dump(mode="json"),
+            "table": table,
+            "count": count,
+            "sample": sample,
         }
 
     @router.post("/import")
