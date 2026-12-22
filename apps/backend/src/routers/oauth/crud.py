@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 from urllib.parse import urlencode
@@ -15,6 +16,8 @@ from core.models import User
 from lib.token import generate_token, token_hash
 
 from .registration import CLIENT, OFFLINE, SCOPE, OAuthError, config, lookup
+
+logger = logging.getLogger("uvicorn.error.oauth")
 
 LOGIN_TTL = 600
 ACCESS_TTL = 900
@@ -33,6 +36,7 @@ class Login(BaseModel):
 class Grant(BaseModel):
     client_id: str = CLIENT
     user_id: int
+    tg_uid: int | None = None
     generation: str
     scope: str
     resource: str
@@ -119,9 +123,7 @@ def hash_pin(identifier: str, pin: str) -> str:
     ).hex()
 
 
-async def decide(
-    redis: Redis, identifier: str, user_id: int, allow: bool
-) -> str | None:
+async def decide(redis: Redis, identifier: str, user: User, allow: bool) -> str | None:
     key = f"oauth:login:{identifier}"
     raw = await redis.get(key)
     if not raw:
@@ -130,7 +132,7 @@ async def decide(
     if not allow:
         await redis.delete(key)
         return None
-    generation_id = generation_key(user_id)
+    generation_id = generation_key(user.id)
     await redis.set(
         generation_id, generate_token(), nx=True, ex=REFRESH_TTL + LOGIN_TTL
     )
@@ -142,7 +144,8 @@ async def decide(
         pin_hash=hash_pin(identifier, pin),
         grant=Grant(
             client_id=login.client_id,
-            user_id=user_id,
+            user_id=user.id,
+            tg_uid=user.tg_uid,
             generation=generation,
             scope=login.scope,
             resource=login.resource,
@@ -199,11 +202,19 @@ async def finish(redis: Redis, proof: str, pin: str, cancel: bool) -> str:
     return f"{config.redirect_uri}?{urlencode(params)}"
 
 
-async def active(redis: Redis, grant: Grant) -> bool:
-    return (
-        grant.resource == resource()
-        and await redis.get(generation_key(grant.user_id)) == grant.generation
-    )
+async def rejection_reason(redis: Redis, db: AsyncSession, grant: Grant) -> str | None:
+    if grant.resource != resource():
+        return "RESOURCE_MISMATCH"
+    if await redis.get(generation_key(grant.user_id)) != grant.generation:
+        return "GENERATION_MISMATCH"
+    if grant.tg_uid is None:
+        return "REAUTH_REQUIRED"
+    uid = await db.scalar(select(User.tg_uid).where(User.id == grant.user_id))
+    if uid is None:
+        return "USER_NOT_FOUND"
+    if uid != grant.tg_uid:
+        return "USER_MISMATCH"
+    return None
 
 
 def credential_key(kind: str, client_id: str, value: str) -> str:
@@ -212,7 +223,7 @@ def credential_key(kind: str, client_id: str, value: str) -> str:
 
 
 async def exchange(
-    redis: Redis, form: dict[str, str], client_id: str
+    redis: Redis, db: AsyncSession, form: dict[str, str], client_id: str
 ) -> dict[str, str | int]:
     kind = form.get("grant_type")
     if (
@@ -250,7 +261,10 @@ async def exchange(
             raise OAuthError("invalid_scope")
     else:
         raise OAuthError("unsupported_grant_type")
-    if grant.client_id != client_id or not await active(redis, grant):
+    if grant.client_id != client_id:
+        raise OAuthError("invalid_grant")
+    if reason := await rejection_reason(redis, db, grant):
+        logger.warning("OAuth exchange kind=%s reason=%s", kind, reason)
         raise OAuthError("invalid_grant")
     access = "oa1_" + generate_token()
     result: dict[str, str | int] = {
@@ -268,19 +282,20 @@ async def exchange(
         )
         result["refresh_token"] = refresh
     await redis.expire(generation_key(grant.user_id), REFRESH_TTL + LOGIN_TTL)
+    logger.info("OAuth issued kind=%s fp=%s", kind, token_hash(access)[:12])
     return result
 
 
 async def verify(redis: Redis, db: AsyncSession, token: str) -> int:
-    raw = (
-        await redis.get("oauth:access:" + token_hash(token)) if config.enabled else None
-    )
-    if not raw:
-        raise MCP_TOKEN_INVALID.fresh()
-    grant = Grant.model_validate_json(raw)
-    if not await active(redis, grant):
-        raise MCP_TOKEN_INVALID.fresh()
-    uid = await db.scalar(select(User.tg_uid).where(User.id == grant.user_id))
-    if uid is None:
-        raise MCP_TOKEN_INVALID.fresh()
-    return uid
+    digest = token_hash(token)
+    raw = await redis.get("oauth:access:" + digest) if config.enabled else None
+    if raw:
+        grant = Grant.model_validate_json(raw)
+        reason = await rejection_reason(redis, db, grant)
+        if reason is None and grant.tg_uid is not None:
+            logger.info("OAuth verify fp=%s result=OK", digest[:12])
+            return grant.tg_uid
+    else:
+        reason = "TOKEN_NOT_FOUND" if config.enabled else "OAUTH_DISABLED"
+    logger.warning("OAuth verify fp=%s reason=%s", digest[:12], reason)
+    raise MCP_TOKEN_INVALID.fresh()

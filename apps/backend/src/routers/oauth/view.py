@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from redis.asyncio import Redis
 from shared.schemas.mcp import OAuthDecision, OAuthDecisionResult
 
-from lib.deps import UserDep, require_bot
+from lib.deps import SessionDep, UserDep, require_bot
 
 from . import crud, registration
 from .page import NO_STORE, page
@@ -161,10 +161,12 @@ async def authenticate(request: Request, form: dict[str, str], redis: Redis) -> 
 
 
 @router.post("/oauth/token")
-async def token(request: Request, redis: RedisDep) -> Response:
+async def token(request: Request, redis: RedisDep, session: SessionDep) -> Response:
     form = await read_form(request)
     client_id = await authenticate(request, form, redis)
-    return JSONResponse(await crud.exchange(redis, form, client_id), headers=NO_STORE)
+    return JSONResponse(
+        await crud.exchange(redis, session, form, client_id), headers=NO_STORE
+    )
 
 
 @internal.post("/decision/")
@@ -173,7 +175,7 @@ async def decision(
 ) -> OAuthDecisionResult:
     response.headers.update(NO_STORE)
     return OAuthDecisionResult(
-        pin=await crud.decide(redis, body.identifier, user.id, body.allow)
+        pin=await crud.decide(redis, body.identifier, user, body.allow)
     )
 
 

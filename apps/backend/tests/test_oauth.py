@@ -1,4 +1,5 @@
 import asyncio
+import json
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, create_autospec, patch
 from urllib.parse import parse_qs, urlsplit
@@ -9,6 +10,7 @@ from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.models import User, db_helper
+from lib.token import token_hash
 from main import app
 from routers.oauth.crud import CLIENT, config
 from settings.config import settings
@@ -23,7 +25,12 @@ BOT = {"X-Bot-Secret": "test"}
 class OAuthTests(IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.db = create_autospec(AsyncSession, instance=True)
-        self.db.scalar.return_value = User(id=42, tg_uid=123)
+        self.db.scalar.side_effect = lambda stmt: (
+            User(id=42, tg_uid=123)
+            if stmt.column_descriptions[0]["expr"] is User
+            else self.db.scalar.return_value
+        )
+        self.db.scalar.return_value = 123
         self.enterContext(
             patch.dict(
                 app.dependency_overrides, {db_helper.session_getter: lambda: self.db}
@@ -156,7 +163,6 @@ class OAuthTests(IsolatedAsyncioTestCase):
         self.assertEqual(result.status_code, 200)
         self.assertNotEqual(result.json()["refresh_token"], refresh["refresh_token"])
         self.assertEqual((await self.exchange(refresh)).status_code, 400)
-        self.db.scalar.return_value = User(id=42, tg_uid=123)
         revoked = await self.client.delete("/api/mcp/oauth/?tg_uid=123", headers=BOT)
         self.assertEqual(revoked.status_code, 204)
         self.assertEqual(
@@ -165,6 +171,46 @@ class OAuthTests(IsolatedAsyncioTestCase):
         )
         refresh["refresh_token"] = result.json()["refresh_token"]
         self.assertEqual((await self.exchange(refresh)).status_code, 400)
+
+    async def test_identity_change(self) -> None:
+        for uid, reason in [(None, "USER_NOT_FOUND"), (456, "USER_MISMATCH")]:
+            self.db.scalar.return_value = 123
+            form = await self.approved()
+            with self.assertLogs("uvicorn.error.oauth", level="INFO") as logs:
+                tokens = (await self.exchange(form)).json()
+                token = tokens["access_token"]
+                self.db.scalar.return_value = uid
+                response = await self.client.post(
+                    "/api/mcp/verify/", headers={"Authorization": "Bearer " + token}
+                )
+                self.assertEqual(response.status_code, 401)
+                result = await self.exchange(
+                    {
+                        "grant_type": "refresh_token",
+                        "refresh_token": tokens["refresh_token"],
+                    }
+                )
+                self.assertEqual(result.status_code, 400)
+                self.assertEqual(result.json()["error"], "invalid_grant")
+            output = " ".join(logs.output)
+            self.assertIn(reason, output)
+            self.assertEqual(output.count(token_hash(token)[:12]), 2)
+            self.assertNotIn(token, output)
+            self.assertNotIn(tokens["refresh_token"], output)
+
+    async def test_unbound_grant(self) -> None:
+        tokens = (await self.exchange(await self.approved())).json()
+        token = tokens["access_token"]
+        key = "oauth:access:" + token_hash(token)
+        grant = json.loads(self.data[key])
+        del grant["tg_uid"]
+        self.data[key] = json.dumps(grant)
+        with self.assertLogs("uvicorn.error.oauth") as logs:
+            response = await self.client.post(
+                "/api/mcp/verify/", headers={"Authorization": "Bearer " + token}
+            )
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("REAUTH_REQUIRED", logs.output[0])
 
     async def test_metadata(self) -> None:
         response = await self.client.get("/.well-known/oauth-protected-resource/mcp")
