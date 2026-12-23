@@ -9,9 +9,8 @@ Create Date: 2026-12-08 23:00:00.000000
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
-
 from alembic import op
+from sqlalchemy.dialects import postgresql
 
 revision: str = "a1c4e2f9b6d3"
 down_revision: str | Sequence[str] | None = "7859e9378085"
